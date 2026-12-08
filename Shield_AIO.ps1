@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Anti-Ransomware WebShield v9.0 (AI-Defense & Sandbox Edition)
     PowerShell 1-Click Localhost UI + Clean Vault + Temp Unfreeze 15m + OpenXML VBA Cleaner + Windows Sandbox & Low-IL + C# 24/7 AI-RCE Shield
