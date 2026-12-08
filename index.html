@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Anti-Ransomware WebShield v8.1 — Phòng Thủ Đa Tầng 1-Click &amp; Dọn Macro VBA</title>
-  <meta name="description" content="Công cụ phòng thủ chống Ransomware, đóng băng thư mục sạch Instant-NTFS, mở băng tạm 15 phút, dọn sạch Macro VBA chuẩn OpenXML và Khiên C# 24/7 tự biên dịch csc.exe." />
+  <title>Anti-Ransomware WebShield v9.0 — AI-Defense, Windows Sandbox 1-Click &amp; Dọn Macro VBA</title>
+  <meta name="description" content="Công cụ phòng thủ chống Ransomware & RCE AI tốc độ cao: Kho Đóng Băng Sạch Instant-NTFS, Windows Sandbox 1-Click (.wsb), Chạy Hạ Quyền Low-IL, Dọn Macro VBA OpenXML và Khiên C# 24/7." />
   <style>
     :root {
       --bg: #0b1120;
@@ -29,7 +29,7 @@
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
       background:
         radial-gradient(900px 500px at 15% -5%, rgba(56, 189, 248, 0.14), transparent 60%),
-        radial-gradient(700px 450px at 88% 8%, rgba(34, 197, 94, 0.10), transparent 60%),
+        radial-gradient(700px 450px at 88% 8%, rgba(168, 85, 247, 0.12), transparent 60%),
         var(--bg);
       color: var(--text);
       line-height: 1.6;
@@ -39,12 +39,12 @@
     a { color: var(--cyan); text-decoration: none; }
     a:hover { text-decoration: underline; }
 
-    .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
 
     /* Navbar */
     nav {
       position: sticky; top: 0; z-index: 50;
-      background: rgba(11, 17, 32, 0.85);
+      background: rgba(11, 17, 32, 0.86);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid rgba(38, 53, 84, 0.75);
     }
@@ -55,7 +55,7 @@
     .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; color: #fff; }
     .logo-badge {
       width: 34px; height: 34px; border-radius: 10px;
-      background: linear-gradient(135deg, var(--cyan), var(--green));
+      background: linear-gradient(135deg, var(--cyan), var(--purple));
       display: grid; place-items: center; color: #0b1120; font-weight: 900; font-size: 16px;
       box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
     }
@@ -64,7 +64,7 @@
     .nav-links a:hover { color: #fff; text-decoration: none; }
     .ver-pill {
       padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
-      background: rgba(56, 189, 248, 0.14); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.45);
     }
 
     /* Hero */
@@ -78,16 +78,16 @@
     .hero h1 {
       font-size: clamp(28px, 4.6vw, 46px); font-weight: 850; line-height: 1.18;
       letter-spacing: -0.4px; margin-bottom: 14px;
-      background: linear-gradient(135deg, #ffffff 30%, #38bdf8 75%, #4ade80 100%);
+      background: linear-gradient(135deg, #ffffff 25%, #38bdf8 65%, #c084fc 100%);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
     .hero p.lead {
-      max-width: 780px; margin: 0 auto 28px; color: var(--muted); font-size: 16px;
+      max-width: 820px; margin: 0 auto 28px; color: var(--muted); font-size: 16px;
     }
 
-    /* 1-Click Command Box (MAS style) */
+    /* 1-Click Command Box */
     .cmd-card {
-      max-width: 880px; margin: 0 auto 22px; text-align: left;
+      max-width: 900px; margin: 0 auto 22px; text-align: left;
       background: linear-gradient(180deg, #162138, #111a2e);
       border: 1px solid rgba(56, 189, 248, 0.45);
       border-radius: 16px; padding: 20px 22px;
@@ -143,7 +143,7 @@
 
     /* Quick Steps */
     .steps-strip {
-      max-width: 880px; margin: 0 auto 38px;
+      max-width: 900px; margin: 0 auto 38px;
       display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;
       text-align: left;
     }
@@ -175,22 +175,24 @@
     .stat-card {
       background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
     }
-    .stat-val { font-size: 24px; font-weight: 850; color: var(--cyan); margin-bottom: 4px; }
+    .stat-val { font-size: 22px; font-weight: 850; color: var(--cyan); margin-bottom: 4px; }
     .stat-val.green { color: #4ade80; }
     .stat-val.amber { color: #fbbf24; }
     .stat-val.purple { color: #c084fc; }
     .stat-card h3 { font-size: 14.5px; color: #f8fafc; margin-bottom: 4px; }
     .stat-card p { font-size: 13px; color: var(--muted); }
 
-    /* Interactive 5-Tab Feature Guide */
+    /* Interactive 6-Tab Feature Guide */
     .guide-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
     .g-tab {
       padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--card); color: var(--muted); font-weight: 700; font-size: 13.5px; cursor: pointer;
+      background: var(--card); color: var(--muted); font-weight: 700; font-size: 13px; cursor: pointer;
       transition: .15s;
     }
     .g-tab:hover { color: #fff; border-color: var(--cyan); }
     .g-tab.active { background: var(--cyan-d); color: #fff; border-color: var(--cyan); }
+    .g-tab.new-pill { border-color: rgba(168, 85, 247, 0.55); color: #e9d5ff; }
+    .g-tab.new-pill.active { background: #7e22ce; border-color: #c084fc; color: #fff; }
     .g-panel {
       display: none; background: var(--card); border: 1px solid var(--border);
       border-radius: 16px; padding: 22px 24px;
@@ -251,12 +253,12 @@
     <div class="logo">
       <div class="logo-badge">W</div>
       <span>Anti-Ransomware WebShield</span>
-      <span class="ver-pill">v8.1</span>
+      <span class="ver-pill">v9.0 AI-Defense</span>
     </div>
     <div class="nav-links">
       <a href="#oneclick">Lệnh 1-Click</a>
-      <a href="#highlights">Hiệu quả</a>
-      <a href="#tabs-guide">5 Tab tính năng</a>
+      <a href="#highlights">Nâng cấp v9.0</a>
+      <a href="#tabs-guide">6 Tab tính năng</a>
       <a href="#compare">So sánh</a>
       <a href="#rescue">Cứu hộ &amp; FAQ</a>
     </div>
@@ -266,10 +268,10 @@
 <main class="container">
   <!-- HERO + 1-CLICK COMMAND -->
   <header class="hero" id="oneclick">
-    <div class="hero-tag">Chạy trực tiếp PowerShell 5.1 • Không tải file .EXE lạ • 100% Mã nguồn mở minh bạch</div>
-    <h1>Phòng Thủ Chống Ransomware &amp; Dọn Macro VBA Chỉ Với 1 Dòng Lệnh</h1>
+    <div class="hero-tag">AI-Defense &amp; Sandbox Edition • PowerShell 5.1 • Không tải file .EXE lạ • 100% Mã nguồn mở</div>
+    <h1>Phòng Thủ Ransomware AI, RCE &amp; Cách Ly Windows Sandbox Chỉ Với 1 Dòng Lệnh</h1>
     <p class="lead">
-      <strong>Anti-Ransomware WebShield v8.1</strong> khởi chạy giao diện điều khiển Web ngay tại <code>localhost</code>, tích hợp Kho Đóng Băng Sạch (Auto-Kill + Khóa Tuyệt Đối <code>F</code>), Mở băng tạm 15 phút tự khóa lại, Dọn Macro VBA chuẩn OpenXML và tùy chọn bật Khiên 24/7 tự biên dịch bằng <code>csc.exe</code> có sẵn trên Windows.
+      <strong>Anti-Ransomware WebShield v9.0</strong> nâng cấp toàn diện để chặn kịch bản tấn công tốc độ cao có yếu tố AI: tích hợp <strong>Windows Sandbox 1-Click (.wsb ngắt mạng + ReadOnly)</strong>, <strong>Chạy Hạ Quyền Low-IL</strong>, <strong>Khiên C# 24/7 v9.0</strong> (ETW Process Tree Guard, Anti-icacls Kill-Switch, Smart Entropy + Magic Header, Self-DACL) bên cạnh Kho Đóng Băng Sạch &amp; Dọn Macro VBA OpenXML.
     </p>
 
     <div class="cmd-card">
@@ -314,8 +316,8 @@
         <p>Bấm <strong>Sao chép lệnh</strong> ở khung trên, chuột phải vào cửa sổ PowerShell để dán rồi nhấn <kbd>Enter</kbd>.</p>
       </div>
       <div class="step-box">
-        <h3><span class="step-num">3</span>Điều khiển trên Web UI</h3>
-        <p>Trình duyệt tự mở bảng điều khiển tại <code>http://127.0.0.1:&lt;port&gt;/</code>. Xong việc bấm <strong>Đóng Web UI</strong> để giải phóng sạch RAM.</p>
+        <h3><span class="step-num">3</span>Điều khiển 6 Tab trên Web UI</h3>
+        <p>Trình duyệt tự mở tại <code>http://127.0.0.1:&lt;port&gt;/</code> (khóa Host + Origin + CSRF Token). Xong việc bấm <strong>Đóng Web UI</strong> để trả sạch RAM.</p>
       </div>
     </div>
   </header>
@@ -323,65 +325,65 @@
   <!-- EFFECTIVENESS & HIGHLIGHTS -->
   <section id="highlights">
     <div class="sec-head">
-      <h2>Điểm nổi bật về hiệu năng &amp; độ an toàn thực chiến</h2>
-      <p>Thiết kế cho Windows 10 (bao gồm LTSC) và Windows 11 — tận dụng tối đa tài nguyên gốc có sẵn trong hệ điều hành.</p>
+      <h2>4 Lớp nâng cấp đột phá trên WebShield v9.0</h2>
+      <p>Thiết kế chuyên trị lỗ hổng thực thi mã từ xa (RCE), mã độc sinh bởi AI và kỹ thuật leo quyền tốc độ cao trên Windows 10/11.</p>
     </div>
     <div class="stats-grid">
       <div class="stat-card">
-        <div class="stat-val green">0% SmartScreen</div>
-        <h3>Không tải file .EXE từ mạng</h3>
-        <p>Mã nguồn thuần <code>Shield_AIO.ps1</code> kiểm tra được từng dòng. Khiên 24/7 tự biên dịch nội bộ bằng <code>csc.exe</code> có sẵn trên máy.</p>
+        <div class="stat-val purple">Sandbox 1-Click</div>
+        <h3>Cách ly Hyper-V &amp; Low-IL</h3>
+        <p>Sinh tệp <code>.wsb</code> động ngắt mạng, gắn <code>ReadOnly</code>, tắt Clipboard. Hỗ trợ thêm nút <strong>Chạy Hạ Quyền Low-IL</strong> tiết kiệm RAM.</p>
       </div>
       <div class="stat-card">
-        <div class="stat-val">&lt; 0,2 giây</div>
-        <h3>Đóng băng sạch Instant-NTFS</h3>
-        <p>Tự động Kill tiến trình đang chạy từ thư mục, đóng cửa sổ Explorer và khóa SID <code>*S-1-1-0</code> mà không rải file mồi rác bên trong.</p>
+        <div class="stat-val">ETW Tree Guard</div>
+        <h3>Chặn chuỗi RCE tức thì</h3>
+        <p>Treo ngay lập tức bằng <code>NtSuspendProcess</code> nếu Python, Node, Office hay trình duyệt tự ý đẻ shell độc hại.</p>
       </div>
       <div class="stat-card">
-        <div class="stat-val amber">Không mở Office</div>
-        <h3>Dọn Macro VBA an toàn tuyệt đối</h3>
-        <p>Bóc tách trực tiếp cấu trúc OpenXML bằng <code>.NET ZipArchive</code> để chuyển <code>.docm → .docx</code> mà mã độc VBA không thể chạy.</p>
+        <div class="stat-val amber">Anti-icacls &amp; DACL</div>
+        <h3>Chống gỡ băng &amp; tự vệ</h3>
+        <p>Chặn lệnh <code>icacls</code>/<code>takeown</code> trái phép ngoài phiên hợp lệ và khóa Process DACL ngăn mã độc dùng <code>taskkill</code> tắt Khiên.</p>
       </div>
       <div class="stat-card">
-        <div class="stat-val purple">~0% CPU</div>
-        <h3>Khiên 24/7 theo sự kiện</h3>
-        <p>Dùng <code>FileSystemWatcher</code> kết hợp <code>NtSuspendProcess</code>, phím tắt khẩn cấp <code>Ctrl+Shift+F12</code> và cứu hộ <code>Ctrl+Shift+F11</code>.</p>
+        <div class="stat-val green">Smart Entropy</div>
+        <h3>Đo mã hóa không báo giả</h3>
+        <p>Kết hợp tốc độ ghi hàng loạt với Shannon Entropy &amp; kiểm tra Magic Header (<code>PK\x03\x04</code>, <code>%PDF-</code>) để bắt ransomware né bẫy mồi.</p>
       </div>
     </div>
   </section>
 
-  <!-- INTERACTIVE 5-TAB GUIDE -->
+  <!-- INTERACTIVE 6-TAB GUIDE -->
   <section id="tabs-guide">
     <div class="sec-head">
-      <h2>Hướng dẫn chi tiết 5 Tab trên WebShield v8.1</h2>
+      <h2>Hướng dẫn chi tiết 6 Tab trên WebShield v9.0</h2>
       <p>Bấm chọn từng tab bên dưới để xem cơ chế hoạt động và cách sử dụng hiệu quả nhất.</p>
     </div>
 
     <div class="guide-tabs">
       <button class="g-tab active" onclick="showGuideTab(0, this)">1. Kho Đóng Băng &amp; Mở Tạm 15p</button>
-      <button class="g-tab" onclick="showGuideTab(1, this)">2. Dọn Sạch Macro VBA</button>
-      <button class="g-tab" onclick="showGuideTab(2, this)">3. Khiên 24/7 (C# csc.exe)</button>
-      <button class="g-tab" onclick="showGuideTab(3, this)">4. Gia Cố Windows 1-Click</button>
-      <button class="g-tab" onclick="showGuideTab(4, this)">5. Cứu Hộ &amp; Nhật Ký</button>
+      <button class="g-tab" onclick="showGuideTab(1, this)">2. Dọn Macro VBA</button>
+      <button class="g-tab new-pill" onclick="showGuideTab(2, this)">3. Sandbox &amp; Hạ Quyền (Mới)</button>
+      <button class="g-tab" onclick="showGuideTab(3, this)">4. Khiên 24/7 v9.0 (C#)</button>
+      <button class="g-tab" onclick="showGuideTab(4, this)">5. Gia Cố Windows</button>
+      <button class="g-tab" onclick="showGuideTab(5, this)">6. Cứu Hộ &amp; Nhật Ký</button>
     </div>
 
     <div class="g-panel active" id="gp-0">
       <div>
         <h3>Kho Đóng Băng Sạch &amp; Hẹn Giờ Tự Khóa Lại</h3>
         <ul>
-          <li><strong>Khóa Tuyệt Đối (F) + Auto-Kill:</strong> Tự đóng cửa sổ File Explorer đang mở thư mục, quét WMI tắt sạch cả tiến trình 64-bit và 32-bit đang chạy từ thư mục đó (như <code>wps.exe</code>), rồi khóa hoàn toàn quyền Mở, Chạy, Sửa và Xóa.</li>
-          <li><strong>Chỉ Chống Sửa/Xóa (W,D):</strong> Phù hợp với thư mục tài liệu cần mở đọc hoặc chạy phần mềm bình thường nhưng cấm mọi hành vi ghi đè/xóa/mã hóa.</li>
-          <li><strong>Mở băng tạm thời 5 / 15 / 30 / 60 phút:</strong> Hiển thị đồng hồ đếm ngược ngay đầu trang. Hệ thống đăng ký tác vụ <code>Task Scheduler</code> tự động đóng băng lại đúng chế độ cũ khi hết giờ, kể cả khi bạn đã đóng trình duyệt hoặc khởi động lại máy.</li>
-          <li><strong>Bộ lọc an toàn:</strong> Chặn khóa nhầm <code>(F)</code> lên gốc ổ đĩa (<code>C:\</code>, <code>D:\</code>...), <code>C:\Windows</code>, <code>Program Files</code> và 5 thư mục người dùng cốt lõi.</li>
+          <li><strong>Khóa Tuyệt Đối (F) + Auto-Kill:</strong> Tự đóng cửa sổ File Explorer đang mở thư mục, quét WMI tắt sạch tiến trình đang chạy từ thư mục đó, rồi khóa hoàn toàn quyền Mở, Chạy, Sửa và Xóa.</li>
+          <li><strong>Chỉ Chống Sửa/Xóa (W,D):</strong> Cho phép mở đọc tài liệu hoặc chạy app bình thường nhưng cấm mọi hành vi ghi đè/xóa/mã hóa.</li>
+          <li><strong>Mở băng tạm thời 5 / 15 / 30 / 60 phút:</strong> Hiển thị đồng hồ đếm ngược, tự cấp cờ xác thực <code>auth_unlock.flag</code> và hẹn giờ qua <code>Task Scheduler</code> để tự khóa lại đúng chế độ cũ kể cả khi đóng trình duyệt.</li>
         </ul>
       </div>
       <div class="g-side">
         <div>
           <h4>Cơ chế lõi NTFS</h4>
-          <p>Áp dụng trực tiếp lên phân vùng NTFS thông qua SID chuẩn toàn cầu (không phụ thuộc ngôn ngữ Windows):</p>
+          <p>Áp dụng trực tiếp lên phân vùng NTFS bằng SID chuẩn toàn cầu:</p>
         </div>
-        <div class="code-mini">icacls "E:\WPS Office" /deny *S-1-1-0:(OI)(CI)(F) /Q</div>
-        <p><strong>Lưu ý:</strong> Không rải file mồi vào thư mục Vault nên không bao giờ xảy ra báo động đỏ giả khi khóa tuyệt đối <code>(F)</code>.</p>
+        <div class="code-mini">icacls "E:\TaiLieu" /deny *S-1-1-0:(OI)(CI)(F) /Q</div>
+        <p><strong>An toàn tuyệt đối:</strong> Tự chặn khóa nhầm <code>(F)</code> lên ổ gốc <code>C:\</code>, <code>Windows</code>, <code>Program Files</code> và 5 thư mục người dùng cốt lõi.</p>
       </div>
     </div>
 
@@ -390,77 +392,95 @@
         <h3>Dọn Sạch Macro VBA Chuẩn OpenXML (.docm → .docx)</h3>
         <ul>
           <li><strong>Hỗ trợ đầy đủ 3 định dạng Office:</strong> Tự động chuyển đổi sạch <code>.docm → .docx</code>, <code>.xlsm → .xlsx</code> và <code>.pptm → .pptx</code>.</li>
-          <li><strong>Quét lẻ hoặc quét hàng loạt:</strong> Chọn 1 tệp hoặc cả thư mục (có tùy chọn quét đệ quy thư mục con), hiển thị rõ tệp nào thực sự chứa <code>vbaProject.bin</code>.</li>
-          <li><strong>Cách ly an toàn tệp gốc:</strong> Mặc định di chuyển tệp gốc sang thư mục <code>_Macro_Quarantine</code> (đổi đuôi <code>.quarantined</code>) để vô hiệu hóa hoàn toàn nhưng vẫn giữ bản dự phòng nếu cần đối chiếu.</li>
-          <li><strong>Kiểm tra &amp; làm sạch Normal.dotm:</strong> Quét mẫu mặc định của Word tại <code>%APPDATA%\Microsoft\Templates\Normal.dotm</code>, tự sao lưu <code>.bak</code> rồi gỡ sạch mã VBA lây nhiễm.</li>
+          <li><strong>Không mở Word/Excel:</strong> Bóc tách trực tiếp bằng <code>.NET ZipArchive</code> nên mã độc VBA không bao giờ có cơ hội kích hoạt.</li>
+          <li><strong>Cách ly bản gốc &amp; Quét Normal.dotm:</strong> Chuyển bản gốc sang <code>_Macro_Quarantine</code> (đổi đuôi <code>.quarantined</code>) và kiểm tra làm sạch mẫu <code>Normal.dotm</code>.</li>
         </ul>
       </div>
       <div class="g-side">
         <div>
           <h4>Quy trình xử lý OpenXML</h4>
-          <p>Mở tệp bằng <code>System.IO.Compression.ZipArchive</code> và dọn sạch 3 lớp:</p>
+          <p>Dọn sạch triệt để 3 lớp cấu trúc tệp Office:</p>
         </div>
         <div class="code-mini">1. Xóa vbaProject.bin &amp; vbaData.xml<br/>2. Sửa [Content_Types].xml<br/>3. Gỡ Relationship trong .rels</div>
-        <p>Đảm bảo tệp đầu ra mở mượt trên Microsoft Word/Excel 2016, 2019, 2021, 365 không báo lỗi cấu trúc.</p>
+        <p>Tệp đầu ra mở mượt trên Microsoft Office 2016, 2019, 2021, 365 không báo lỗi cấu trúc.</p>
       </div>
     </div>
 
     <div class="g-panel" id="gp-2">
       <div>
-        <h3>Khiên Thường Trú 24/7 Tự Biên Dịch Bằng C# (csc.exe)</h3>
+        <h3>Windows Sandbox 1-Click &amp; Chạy Hạ Quyền (Low Integrity)</h3>
         <ul>
-          <li><strong>Biên dịch sạch tại chỗ (~32 KB):</strong> Gọi trực tiếp trình biên dịch .NET có sẵn tại <code>C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe</code> tạo ra <code>ShieldGuard247.exe</code>, chạy ẩn gọn nhẹ dưới Khay hệ thống.</li>
-          <li><strong>Cảm biến File Mồi theo sự kiện:</strong> Chỉ rải File Mồi ở 5 thư mục người dùng gốc &amp; gốc ổ dữ liệu, giám sát tức thì bằng <code>FileSystemWatcher</code> (~0% CPU).</li>
-          <li><strong>Chặn tầng Kernel (P/Invoke):</strong> Gọi <code>ntdll.dll!NtSuspendProcess</code> để đóng băng ngay lập tức các công cụ hủy Shadow Copy (<code>vssadmin</code>, <code>wbadmin</code>, <code>bcdedit</code>, <code>diskshadow</code>, <code>cipher</code>) và công cụ Infostealer (<code>mimikatz</code>, <code>lazagne</code>, <code>rclone</code>, <code>procdump</code>).</li>
-          <li><strong>Phím tắt thực chiến:</strong> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd> khóa khẩn cấp tường lửa &amp; dữ liệu; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F11</kbd> xả băng cứu hộ.</li>
+          <li><strong>Sinh tệp <code>.wsb</code> cách ly tuyệt đối:</strong> Tự động tắt mạng (<code>Networking=Disable</code>), khóa Clipboard, tắt GPU/Audio/Printer, bật <code>ProtectedClient</code> và gắn thư mục ở chế độ Chỉ đọc (<code>ReadOnly=true</code>).</li>
+          <li><strong>Cách ly từng tệp lẻ:</strong> Khi chọn 1 tệp lạ, WebShield tự sao chép duy nhất tệp đó vào khu đệm <code>SandboxStage</code> để không lộ các tài liệu khác trong thư mục của bạn.</li>
+          <li><strong>Chế độ Chạy Hạ Quyền (Low-IL):</strong> Gọi Win32 API <code>CreateRestrictedToken</code> + SID <code>S-1-16-4096</code> tước sạch quyền Admin để chạy nhanh tệp/script lạ mà không tốn 2 GB RAM bật máy ảo.</li>
         </ul>
       </div>
       <div class="g-side">
         <div>
-          <h4>Quản lý vòng đời 1-Click</h4>
-          <p>Toàn bộ tệp biên dịch và dữ liệu lưu gọn tại:</p>
+          <h4>Cấu hình .wsb mặc định</h4>
+          <p>Tối ưu cho máy 8 GB RAM, có nút bật Windows Sandbox ngay trên Web UI:</p>
         </div>
-        <div class="code-mini">C:\ProgramData\AntiRansomwareShield\<br/> ├── ShieldGuard247.exe<br/> ├── vaults.txt<br/> └── incident.log</div>
-        <p>Hỗ trợ bật/tắt tự khởi động cùng Windows qua <code>Task Scheduler</code> (quyền Highest, không hỏi UAC) và nút gỡ sạch 100%.</p>
+        <div class="code-mini">&lt;Networking&gt;Disable&lt;/Networking&gt;<br/>&lt;ReadOnly&gt;true&lt;/ReadOnly&gt;<br/>&lt;MemoryInMB&gt;2048&lt;/MemoryInMB&gt;</div>
+        <p>Hỗ trợ xuất nhanh tệp <code>SafeBox_WebShield.wsb</code> ra Desktop để mở lại chỉ bằng 1 lần nhấp đúp.</p>
       </div>
     </div>
 
     <div class="g-panel" id="gp-3">
       <div>
-        <h3>Gia Cố Bảo Mật Windows 1-Click</h3>
+        <h3>Khiên Thường Trú 24/7 v9.0 Tự Biên Dịch Bằng C# (csc.exe)</h3>
         <ul>
-          <li><strong>Khóa cổng SMB 445 &amp; 139:</strong> Thêm quy tắc Windows Firewall chặn lây lan Ransomware trong mạng LAN nội bộ.</li>
-          <li><strong>Controlled Folder Access &amp; PUA Protection:</strong> Kích hoạt lá chắn gốc của Windows Defender mà tuyệt đối không tạo ngoại lệ <code>ExclusionPath</code> gây hở bảo mật.</li>
-          <li><strong>Chặn ghi USB (WriteProtect):</strong> Bật khóa chống ghi ở mức Registry cho USB / ổ cứng rời khi cần cắm sang máy lạ.</li>
-          <li><strong>Chặn Macro VBA tải từ Internet:</strong> Bật khóa <code>BlockContentExecutionFromInternet</code> đồng loạt cho Word, Excel và PowerPoint.</li>
+          <li><strong>ETW Process Tree Guard:</strong> Bắt sự kiện tạo tiến trình ở mức mili-giây; lập tức treo cả cha lẫn con nếu <code>python</code>, <code>node</code>, trình duyệt hoặc Word/Excel gọi lệnh nguy hiểm (<code>powershell -enc</code>, <code>certutil</code>, <code>wmic</code>, <code>vssadmin</code>).</li>
+          <li><strong>Anti-icacls / Anti-takeown Kill-Switch:</strong> Chặn đứng mọi lệnh gỡ phân quyền NTFS nhắm vào Kho Vault ngoài phiên xác thực của WebShield.</li>
+          <li><strong>Smart Entropy + Magic Header:</strong> Phát hiện mã hóa hàng loạt (6+ tệp/3.5s) kể cả khi ransomware né File Mồi; tự phân biệt ZIP/PDF hợp lệ để tránh báo giả.</li>
+          <li><strong>Self-DACL chống tắt khiên:</strong> Khóa quyền <code>PROCESS_TERMINATE</code> bằng SDDL, ngăn mã độc gửi lệnh <code>taskkill</code>; phím tắt <code>Ctrl+Shift+F12</code> / <code>Ctrl+Shift+F11</code>.</li>
         </ul>
       </div>
       <div class="g-side">
         <div>
-          <h4>Bền vững không cần chạy nền</h4>
-          <p>Các cấu hình này ghi thẳng vào Windows Firewall, Windows Defender và Registry hệ thống.</p>
+          <h4>Vùng lưu trữ được khóa ACL</h4>
+          <p>Chỉ cấp quyền ghi cho <code>SYSTEM</code> &amp; <code>Administrators</code>:</p>
         </div>
-        <div class="code-mini">netsh advfirewall / Set-MpPreference / HKLM &amp; HKCU Policies</div>
-        <p>Giữ nguyên hiệu lực vĩnh viễn sau khi tắt Web UI và khởi động lại máy tính.</p>
+        <div class="code-mini">C:\ProgramData\AntiRansomwareShield\<br/> ├── ShieldGuard247.exe (~38 KB)<br/> ├── vaults.txt &amp; auth_unlock.flag<br/> └── incident.log</div>
+        <p>Hỗ trợ bật/tắt tự khởi động qua <code>Task Scheduler</code> (quyền Highest, không hỏi UAC).</p>
       </div>
     </div>
 
     <div class="g-panel" id="gp-4">
       <div>
+        <h3>Gia Cố Bảo Mật Windows 1-Click</h3>
+        <ul>
+          <li><strong>Khóa cổng SMB 445 &amp; 139:</strong> Chặn lây lan Ransomware trong mạng LAN nội bộ.</li>
+          <li><strong>Controlled Folder Access &amp; PUA Protection:</strong> Kích hoạt lá chắn gốc Windows Defender mà không tạo kẽ hở ngoại lệ.</li>
+          <li><strong>Chặn ghi USB (WriteProtect):</strong> Khóa chống ghi Registry cho USB / ổ cứng rời khi cắm sang máy lạ.</li>
+          <li><strong>Chặn Macro VBA tải từ Internet:</strong> Bật <code>BlockContentExecutionFromInternet</code> đồng loạt cho Word, Excel và PowerPoint.</li>
+        </ul>
+      </div>
+      <div class="g-side">
+        <div>
+          <h4>Bền vững không cần chạy nền</h4>
+          <p>Cấu hình ghi thẳng vào Windows Firewall, Defender và Registry.</p>
+        </div>
+        <div class="code-mini">netsh advfirewall / Set-MpPreference / Policies</div>
+        <p>Giữ nguyên hiệu lực vĩnh viễn sau khi tắt Web UI và khởi động lại máy tính.</p>
+      </div>
+    </div>
+
+    <div class="g-panel" id="gp-5">
+      <div>
         <h3>Cứu Hộ 2 Bước Chuẩn &amp; Nhật Ký Sự Cố</h3>
         <ul>
-          <li><strong>Xả băng 2 bước không lỗi Access Denied:</strong> Gỡ quyền <code>Deny</code> ở thư mục gốc trước để khôi phục quyền duyệt, sau đó mới quét đệ quy <code>/T /C</code> xuống toàn bộ tệp và thư mục con.</li>
-          <li><strong>Cứu hộ toàn hệ thống 1-Click:</strong> Xả băng toàn bộ Kho Vault, gỡ tác vụ hẹn giờ mở tạm, tắt <code>WriteProtect</code> USB và mở lại Tường lửa / Card mạng trong 1 lần bấm.</li>
-          <li><strong>Nhật ký tập trung:</strong> Theo dõi chi tiết mọi thao tác khóa, mở, tiến trình bị Auto-Kill và sự cố bảo mật trong <code>incident.log</code>.</li>
+          <li><strong>Xả băng 2 bước không lỗi Access Denied:</strong> Gỡ quyền <code>Deny</code> ở thư mục gốc trước, sau đó mới quét đệ quy <code>/T /C</code> xuống cấp con.</li>
+          <li><strong>Cứu hộ toàn hệ thống 1-Click:</strong> Xả băng toàn bộ Vault, gỡ tác vụ hẹn giờ mở tạm, tắt <code>WriteProtect</code> USB và mở lại Tường lửa / Card mạng.</li>
+          <li><strong>Nhật ký tập trung:</strong> Theo dõi chi tiết mọi thao tác khóa, mở, chuỗi RCE bị chặn và sự cố trong <code>incident.log</code>.</li>
         </ul>
       </div>
       <div class="g-side">
         <div>
           <h4>Lệnh cứu hộ khẩn cấp (CMD Admin)</h4>
-          <p>Dùng trong trường hợp không mở được giao diện Web:</p>
+          <p>Dùng khi cần mở khóa thủ công ngoài giao diện Web:</p>
         </div>
-        <div class="code-mini">icacls "E:\WPS Office" /remove:d *S-1-1-0<br/>icacls "E:\WPS Office" /remove:d *S-1-1-0 /T /C</div>
-        <p>Mọi thay đổi đều có thể hoàn tác sạch sẽ, không can thiệp nhân hệ điều hành (không cài driver kernel).</p>
+        <div class="code-mini">icacls "E:\TaiLieu" /remove:d *S-1-1-0<br/>icacls "E:\TaiLieu" /remove:d *S-1-1-0 /T /C</div>
+        <p>Hoàn toàn sạch sẽ, không cài driver kernel gây xung đột hệ điều hành.</p>
       </div>
     </div>
   </section>
@@ -468,38 +488,43 @@
   <!-- COMPARISON -->
   <section id="compare">
     <div class="sec-head">
-      <h2>Vì sao chọn kiến trúc WebShield v8.1 thay vì file .EXE đóng gói?</h2>
-      <p>So sánh nhanh giữa mô hình đóng gói portable truyền thống và kiến trúc Lai 1-Click của WebShield v8.1.</p>
+      <h2>So sánh WebShield v8.1 và bản nâng cấp v9.0 (AI-Defense)</h2>
+      <p>Những điểm nâng cấp thực tế nhằm khắc phục lỗ hổng RCE tốc độ cao và ransomware né bẫy mồi.</p>
     </div>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Tiêu chí</th>
-            <th>App Portable AutoIt (.exe)</th>
-            <th>WebShield v8.1 (PowerShell + Localhost + C# csc.exe)</th>
+            <th>Khả năng phòng thủ</th>
+            <th>WebShield v8.1</th>
+            <th>WebShield v9.0 (AI-Defense &amp; Sandbox)</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><strong>Cảnh báo Antivirus / SmartScreen</strong></td>
-            <td>Thường bị báo nhầm khi gửi qua Zalo / tải từ trình duyệt</td>
-            <td class="ok-txt">Gần như bằng 0 — mã nguồn text minh bạch, tự biên dịch nội bộ</td>
+            <td><strong>Cách ly tệp/công cụ AI lạ</strong></td>
+            <td>Chưa tích hợp Sandbox</td>
+            <td class="ok-txt">Windows Sandbox 1-Click (.wsb ReadOnly, ngắt mạng) + Chạy Hạ Quyền Low-IL</td>
           </tr>
           <tr>
-            <td><strong>Cập nhật &amp; Chia sẻ</strong></td>
-            <td>Phải biên dịch lại và gửi từng file mới</td>
-            <td class="ok-txt">Cập nhật 1 file Shield_AIO.ps1 trên GitHub, mọi máy nhận ngay bản mới</td>
+            <td><strong>Chặn RCE từ Python/Node/Office</strong></td>
+            <td>Chỉ chặn công cụ xóa Shadow Copy &amp; Stealer</td>
+            <td class="ok-txt">ETW Process Tree Guard treo tức thì tiến trình cha–con độc hại</td>
           </tr>
           <tr>
-            <td><strong>Tài nguyên hệ thống</strong></td>
-            <td>Chạy vòng lặp quét định kỳ liên tục</td>
-            <td class="ok-txt">Đóng Web UI = 0 MB RAM; Khiên 24/7 dùng FileSystemWatcher (~0% CPU)</td>
+            <td><strong>Chống mã độc tự gỡ băng / tắt Khiên</strong></td>
+            <td>Chưa chặn lệnh <code>icacls</code> / <code>taskkill</code></td>
+            <td class="ok-txt">Anti-icacls Kill-Switch + Khóa Process DACL + Khóa ACL thư mục ProgramData</td>
           </tr>
           <tr>
-            <td><strong>An toàn API cục bộ</strong></td>
-            <td>Giao diện Win32 cục bộ</td>
-            <td class="ok-txt">Chỉ mở 127.0.0.1, port ngẫu nhiên + Session Token 32 ký tự chống CSRF</td>
+            <td><strong>Phát hiện mã hóa né File Mồi</strong></td>
+            <td>Dựa vào File Mồi tĩnh</td>
+            <td class="ok-txt">File Mồi + Smart Entropy &amp; Magic Header (chống báo giả ZIP/PDF)</td>
+          </tr>
+          <tr>
+            <td><strong>An toàn API Localhost</strong></td>
+            <td>Kiểm tra Host + Session Token</td>
+            <td class="ok-txt">Khóa chặt Host:Port + Origin + Session Token 32 ký tự + No-Store</td>
           </tr>
         </tbody>
       </table>
@@ -509,21 +534,21 @@
   <!-- RESCUE & FAQ -->
   <section id="rescue">
     <div class="sec-head">
-      <h2>Câu hỏi thường gặp &amp; Hướng dẫn đưa lên GitHub Pages</h2>
-      <p>Thông tin cấu hình nhanh khi bạn triển khai kho lưu trữ riêng trên GitHub.</p>
+      <h2>Câu hỏi thường gặp &amp; Hướng dẫn cập nhật GitHub Pages</h2>
+      <p>Triển khai nhanh trong 2 phút trên kho lưu trữ GitHub của bạn.</p>
     </div>
     <div class="faq-grid">
       <div class="faq-card">
-        <h3>1. Cách đưa lên GitHub Pages trong 2 phút</h3>
-        <p>Tải 2 tệp <code>index.html</code> và <code>Shield_AIO.ps1</code> lên nhánh <code>main</code> của repo GitHub công khai. Vào <strong>Settings → Pages → Branch: main → Save</strong>. Trang web sẽ tự động nhận diện tên tài khoản &amp; tên repo để tạo đúng lệnh 1-Click.</p>
+        <h3>1. Cách cập nhật lên GitHub Pages</h3>
+        <p>Tải đè 3 tệp <code>Shield_AIO.ps1</code>, <code>index.html</code> và <code>README.md</code> vào nhánh <code>main</code> của repo. Trang GitHub Pages sẽ tự cập nhật sau 1–2 phút và tự nhận diện link Raw cho lệnh 1-Click.</p>
       </div>
       <div class="faq-card">
-        <h3>2. Khóa NTFS có tác dụng trên USB FAT32 / exFAT không?</h3>
-        <p>Khóa phân quyền <code>icacls</code> chỉ hoạt động trên ổ đĩa định dạng <strong>NTFS</strong> (hệ thống tự cảnh báo nếu chọn nhầm ổ FAT32/exFAT). Với USB, hãy bật tính năng <strong>Chặn Ghi USB (WriteProtect)</strong> ở Tab 4.</p>
+        <h3>2. Máy không bật được Windows Sandbox thì sao?</h3>
+        <p>Windows Sandbox yêu cầu Windows 10/11 Pro, Enterprise hoặc LTSC 2021+ kèm ảo hóa BIOS (VT-x/AMD-V). Nếu máy chưa bật được, bạn có thể dùng ngay chế độ <strong>Chạy Hạ Quyền (Low-IL)</strong> ở Tab 3 — hoạt động trên mọi bản Windows 10/11.</p>
       </div>
       <div class="faq-card">
-        <h3>3. PowerShell báo lỗi TLS / không tải được trên Windows 10 cũ?</h3>
-        <p>Nếu máy chạy Windows 10 LTSC cũ chưa bật mặc định TLS 1.2, chạy thêm dòng <code>[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12</code> trước lệnh <code>irm | iex</code>.</p>
+        <h3>3. PowerShell báo lỗi TLS trên Windows 10 cũ?</h3>
+        <p>Chạy thêm dòng <code>[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12</code> trước lệnh <code>irm | iex</code>. Khi tự xin quyền Admin, WebShield v9.0 đã tự bật sẵn TLS 1.2.</p>
       </div>
     </div>
   </section>
@@ -531,7 +556,7 @@
 
 <footer>
   <div class="container">
-    <p><strong>Anti-Ransomware WebShield v8.1</strong> — Bản quyền sở hữu trí tuệ: <strong>Nguyễn Hà Thái Trọng &amp; Gemini</strong>.</p>
+    <p><strong>Anti-Ransomware WebShield v9.0 (AI-Defense &amp; Sandbox Edition)</strong> — Bản quyền sở hữu trí tuệ: <strong>Nguyễn Hà Thái Trọng &amp; Gemini</strong>.</p>
     <p style="margin-top:4px;">Chia sẻ miễn phí cho cộng đồng giáo viên &amp; người dùng Windows • Tương thích Windows 10 LTSC / Windows 10 / Windows 11.</p>
   </div>
 </footer>

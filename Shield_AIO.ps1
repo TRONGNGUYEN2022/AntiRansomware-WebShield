@@ -1,13 +1,15 @@
 ﻿<#
 .SYNOPSIS
-    Anti-Ransomware WebShield v8.1 - PowerShell 1-Click Localhost UI + Clean Vault + Temp Unfreeze 15m + OpenXML VBA Cleaner + C# 24/7 Shield
+    Anti-Ransomware WebShield v9.0 (AI-Defense & Sandbox Edition)
+    PowerShell 1-Click Localhost UI + Clean Vault + Temp Unfreeze 15m + OpenXML VBA Cleaner + Windows Sandbox & Low-IL + C# 24/7 AI-RCE Shield
 .DESCRIPTION
     Sở hữu trí tuệ: Nguyễn Hà Thái Trọng và Gemini.
     Chạy trực tiếp cục bộ hoặc 1-Click qua mạng kiểu MAS:
-      $env:SHIELD_URL='https://raw.githubusercontent.com/<USER>/<REPO>/main/Shield_AIO.ps1'; irm $env:SHIELD_URL | iex
+      $env:SHIELD_URL='https://raw.githubusercontent.com/TRONGNGUYEN2022/AntiRansomware-WebShield/main/Shield_AIO.ps1'; irm $env:SHIELD_URL | iex
 #>
 
 $ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 
 # ==============================================================================
 # 1. TỰ ĐỘNG YÊU CẦU QUYỀN ADMINISTRATOR (HỖ TRỢ CẢ FILE CỤC BỘ LẪN IRM | IEX)
@@ -19,7 +21,7 @@ if (-not $currPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Admini
     if ($PSCommandPath -and (Test-Path $PSCommandPath)) {
         Start-Process powershell.exe -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"')
     } elseif ($env:SHIELD_URL) {
-        $elevCmd = "-NoProfile -ExecutionPolicy Bypass -Command `"irm '" + $env:SHIELD_URL + "' | iex`""
+        $elevCmd = "-NoProfile -ExecutionPolicy Bypass -Command `"[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; irm '" + $env:SHIELD_URL + "' | iex`""
         Start-Process powershell.exe -Verb RunAs -ArgumentList $elevCmd
     } else {
         Write-Host '[!] Vui lòng mở PowerShell bằng quyền Run as Administrator rồi chạy lại lệnh irm | iex!' -ForegroundColor Red
@@ -34,12 +36,16 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 # ==============================================================================
-# 2. CẤU HÌNH THƯ MỤC DỮ LIỆU & WIN32 API HỖ TRỢ KIỂM TRA THƯ MỤC KHÓA (F)
+# 2. CẤU HÌNH THƯ MỤC DỮ LIỆU, KHÓA ACL BASEDIR & WIN32 API (PATH + LOW-IL)
 # ==============================================================================
 $Global:BaseDir          = Join-Path $env:ProgramData 'AntiRansomwareShield'
 $Global:VaultFile        = Join-Path $Global:BaseDir 'vaults.txt'
 $Global:TempUnfreezeFile = Join-Path $Global:BaseDir 'temp_unfreeze.txt'
 $Global:AutoRelockScript = Join-Path $Global:BaseDir 'AutoRelock.ps1'
+$Global:AuthFlagFile     = Join-Path $Global:BaseDir 'auth_unlock.flag'
+$Global:StopAgentFlag    = Join-Path $Global:BaseDir 'stop_agent.flag'
+$Global:SandboxStageDir  = Join-Path $Global:BaseDir 'SandboxStage'
+$Global:DynamicWsbFile   = Join-Path $Global:BaseDir 'SafeBox_Dynamic.wsb'
 $Global:LogFile          = Join-Path $Global:BaseDir 'incident.log'
 $Global:AgentCs          = Join-Path $Global:BaseDir 'ShieldGuard247.cs'
 $Global:AgentExe         = Join-Path $Global:BaseDir 'ShieldGuard247.exe'
@@ -51,9 +57,17 @@ if (-not (Test-Path $Global:BaseDir)) {
     New-Item -ItemType Directory -Path $Global:BaseDir -Force | Out-Null
 }
 
+# Khóa cứng quyền ghi lên ProgramData\AntiRansomwareShield (chỉ SYSTEM & Administrators)
+try {
+    & icacls.exe $Global:BaseDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' /grant:r '*S-1-5-32-544:(OI)(CI)F' /grant:r '*S-1-5-32-545:(OI)(CI)RX' /Q 2>&1 | Out-Null
+} catch {}
+
 $winApiDef = @'
 using System;
+using System.IO;
+using System.Text;
 using System.Runtime.InteropServices;
+
 public static class ShieldPathHelper {
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern uint GetFileAttributesW(string lpFileName);
@@ -99,13 +113,153 @@ public static class ShieldPathHelper {
         return false;
     }
 }
+
+public static class ShieldLowILHelper {
+    private const uint TOKEN_ALL_ACCESS = 0x000F01FF;
+    private const uint DISABLE_MAX_PRIVILEGE = 0x1;
+    private const uint LUA_TOKEN = 0x4;
+    private const int TokenIntegrityLevel = 25;
+    private const uint SE_GROUP_INTEGRITY = 0x00000020;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SID_AND_ATTRIBUTES {
+        public IntPtr Sid;
+        public uint Attributes;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TOKEN_MANDATORY_LABEL {
+        public SID_AND_ATTRIBUTES Label;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct STARTUPINFO {
+        public int cb;
+        public string lpReserved;
+        public string lpDesktop;
+        public string lpTitle;
+        public int dwX;
+        public int dwY;
+        public int dwXSize;
+        public int dwYSize;
+        public int dwXCountChars;
+        public int dwYCountChars;
+        public int dwFillAttribute;
+        public int dwFlags;
+        public short wShowWindow;
+        public short cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_INFORMATION {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public int dwProcessId;
+        public int dwThreadId;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr LocalFree(IntPtr hMem);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr ProcessHandle, uint DesiredAccess, out IntPtr TokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool CreateRestrictedToken(
+        IntPtr ExistingTokenHandle, uint Flags, uint DisableSidCount, IntPtr SidsToDisable,
+        uint DeletePrivilegeCount, IntPtr PrivilegesToDelete, uint RestrictedSidCount, IntPtr SidsToRestrict,
+        out IntPtr NewTokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool ConvertStringSidToSidW(string StringSid, out IntPtr ptrSid);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool SetTokenInformation(IntPtr TokenHandle, int TokenInformationClass, ref TOKEN_MANDATORY_LABEL TokenInformation, int TokenInformationLength);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CreateProcessAsUserW(
+        IntPtr hToken, string lpApplicationName, StringBuilder lpCommandLine,
+        IntPtr lpProcessAttributes, IntPtr lpThreadAttributes, bool bInheritHandles,
+        uint dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory,
+        ref STARTUPINFO lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
+
+    public static int LaunchLowIntegrity(string targetFile) {
+        if (string.IsNullOrEmpty(targetFile) || !File.Exists(targetFile)) {
+            throw new FileNotFoundException("Không tìm thấy tệp cần chạy hạ quyền: " + targetFile);
+        }
+
+        string ext = Path.GetExtension(targetFile).ToLowerInvariant();
+        string workDir = Path.GetDirectoryName(targetFile);
+        string cmdLine;
+        if (ext == ".exe") {
+            cmdLine = "\"" + targetFile + "\"";
+        } else if (ext == ".bat" || ext == ".cmd") {
+            cmdLine = "cmd.exe /c \"\"" + targetFile + "\"\"";
+        } else if (ext == ".ps1") {
+            cmdLine = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + targetFile + "\"";
+        } else {
+            cmdLine = "cmd.exe /c start \"\" \"" + targetFile + "\"";
+        }
+
+        IntPtr hToken = IntPtr.Zero;
+        IntPtr hRestricted = IntPtr.Zero;
+        IntPtr pLowSid = IntPtr.Zero;
+        PROCESS_INFORMATION pi = new PROCESS_INFORMATION();
+
+        try {
+            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, out hToken)) {
+                throw new Exception("OpenProcessToken thất bại (Win32 Error " + Marshal.GetLastWin32Error() + ")");
+            }
+            if (!CreateRestrictedToken(hToken, DISABLE_MAX_PRIVILEGE | LUA_TOKEN, 0, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero, out hRestricted)) {
+                throw new Exception("CreateRestrictedToken thất bại (Win32 Error " + Marshal.GetLastWin32Error() + ")");
+            }
+            if (!ConvertStringSidToSidW("S-1-16-4096", out pLowSid)) {
+                throw new Exception("ConvertStringSidToSidW thất bại (Win32 Error " + Marshal.GetLastWin32Error() + ")");
+            }
+
+            TOKEN_MANDATORY_LABEL tml = new TOKEN_MANDATORY_LABEL();
+            tml.Label.Sid = pLowSid;
+            tml.Label.Attributes = SE_GROUP_INTEGRITY;
+
+            if (!SetTokenInformation(hRestricted, TokenIntegrityLevel, ref tml, Marshal.SizeOf(tml))) {
+                throw new Exception("SetTokenInformation(Low IL) thất bại (Win32 Error " + Marshal.GetLastWin32Error() + ")");
+            }
+
+            STARTUPINFO si = new STARTUPINFO();
+            si.cb = Marshal.SizeOf(si);
+            StringBuilder cmdBuf = new StringBuilder(cmdLine);
+
+            if (!CreateProcessAsUserW(hRestricted, null, cmdBuf, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, workDir, ref si, out pi)) {
+                throw new Exception("CreateProcessAsUser thất bại (Win32 Error " + Marshal.GetLastWin32Error() + ")");
+            }
+
+            return pi.dwProcessId;
+        } finally {
+            if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+            if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+            if (pLowSid != IntPtr.Zero) LocalFree(pLowSid);
+            if (hRestricted != IntPtr.Zero) CloseHandle(hRestricted);
+            if (hToken != IntPtr.Zero) CloseHandle(hToken);
+        }
+    }
+}
 '@
-if (-not ([System.Management.Automation.PSTypeName]'ShieldPathHelper').Type) {
+if (-not ([System.Management.Automation.PSTypeName]'ShieldLowILHelper').Type) {
     Add-Type -TypeDefinition $winApiDef -Language CSharp
 }
 
 # ==============================================================================
-# 3. MÃ NGUỒN C# 5.0 KHIÊN 24/7 & GIAO DIỆN WEB NHÚNG SẴN
+# 3. MÃ NGUỒN C# 5.0 KHIÊN 24/7 v9.0 (ETW TREE GUARD + ANTI-ICACLS + SMART ENTROPY + SELF-DACL)
 # ==============================================================================
 $Global:CSharpAgentSource = @'
 using System;
@@ -113,6 +267,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -129,6 +284,9 @@ namespace AntiRansomwareWebShield
         public const uint VK_F11 = 0x7A;
         public const uint VK_F12 = 0x7B;
 
+        public const uint SE_KERNEL_OBJECT = 6;
+        public const uint DACL_SECURITY_INFORMATION = 0x00000004;
+
         [StructLayout(LayoutKind.Sequential)]
         public struct PROCESS_BASIC_INFORMATION
         {
@@ -140,11 +298,17 @@ namespace AntiRansomwareWebShield
             public UIntPtr InheritedFromUniqueProcessId;
         }
 
+        [DllImport("kernel32.dll")]
+        public static extern IntPtr GetCurrentProcess();
+
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool CloseHandle(IntPtr hObject);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern IntPtr LocalFree(IntPtr hMem);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         public static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref uint lpdwSize);
@@ -163,6 +327,19 @@ namespace AntiRansomwareWebShield
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        public static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            string StringSecurityDescriptor, uint StringSDRevision, out IntPtr SecurityDescriptor, out uint SecurityDescriptorSize);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        public static extern bool GetSecurityDescriptorDacl(
+            IntPtr pSecurityDescriptor, out bool lpbDaclPresent, out IntPtr pDacl, out bool lpbDaclDefaulted);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        public static extern uint SetSecurityInfo(
+            IntPtr handle, uint ObjectType, uint SecurityInfo,
+            IntPtr psidOwner, IntPtr psidGroup, IntPtr pDacl, IntPtr pSacl);
     }
 
     public class HotkeyWindow : NativeWindow, IDisposable
@@ -208,6 +385,8 @@ namespace AntiRansomwareWebShield
         private static readonly string VaultFile = Path.Combine(BaseDir, "vaults.txt");
         private static readonly string TempUnfreezeFile = Path.Combine(BaseDir, "temp_unfreeze.txt");
         private static readonly string AutoRelockScript = Path.Combine(BaseDir, "AutoRelock.ps1");
+        private static readonly string AuthFlagFile = Path.Combine(BaseDir, "auth_unlock.flag");
+        private static readonly string StopAgentFlag = Path.Combine(BaseDir, "stop_agent.flag");
         private static readonly string LogFile = Path.Combine(BaseDir, "incident.log");
         private static readonly string PidFile = Path.Combine(BaseDir, "agent.pid");
 
@@ -217,18 +396,54 @@ namespace AntiRansomwareWebShield
         private static readonly string[] StealerTools = new string[] {
             "mimikatz", "lazagne", "rclone", "procdump", "procdump64", "nanodump", "pypykatz", "sharphound"
         };
+        private static readonly string[] AclTamperBins = new string[] {
+            "icacls", "takeown"
+        };
+        private static readonly string[] SuspectParents = new string[] {
+            "python", "pythonw", "node", "deno", "bun",
+            "winword", "excel", "powerpnt",
+            "brave", "chrome", "msedge", "firefox",
+            "mshta", "wscript", "cscript"
+        };
+        private static readonly string[] OfficeParents = new string[] {
+            "winword", "excel", "powerpnt"
+        };
+        private static readonly string[] DangerousChildren = new string[] {
+            "powershell", "pwsh", "cmd", "wmic", "certutil", "bitsadmin", "mshta", "regsvr32", "rundll32"
+        };
+        private static readonly string[] HighRiskCmdTokens = new string[] {
+            " -enc", " -encodedcommand", "downloadstring", "frombase64string",
+            "invoke-expression", "vssadmin", "shadowcopy", "disable-mppreference",
+            "add-mppreference", "set-mppreference", "net user", "icacls", "takeown"
+        };
         private static readonly string[] CanaryFileNames = new string[] {
             "!00_HopDong_KinhTe_2026.docx",
             "!00_BangKe_TaiChinh_2026.xlsx",
             "~zz_KhoDuLieu_Nen_2026.rar"
         };
+        private static readonly HashSet<string> WatchedPlainExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            ".txt", ".doc", ".xls", ".ppt", ".rtf", ".csv", ".tex", ".md", ".cs", ".ps1", ".py", ".js", ".html", ".json", ".xml"
+        };
+        private static readonly HashSet<string> WatchedZipOfficeExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            ".docx", ".xlsx", ".pptx"
+        };
+        private static readonly HashSet<string> WatchedDocExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pdf", ".txt", ".tex", ".cs", ".ps1", ".py", ".html", ".csv", ".md", ".json", ".xml"
+        };
 
         private NotifyIcon _trayIcon;
         private HotkeyWindow _hotkeyWin;
         private System.Threading.Timer _guardTimer;
+        private ManagementEventWatcher _procStartWatcher;
         private List<FileSystemWatcher> _watchers = new List<FileSystemWatcher>();
         private HashSet<string> _canaryPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private HashSet<int> _handledPids = new HashSet<int>();
+
         private readonly object _lockObj = new object();
+        private readonly object _burstLock = new object();
+        private Dictionary<string, long> _modBurstFiles = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, long> _renameBurstFiles = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+
         private volatile bool _isPaused = false;
         private volatile bool _isEmergencyActive = false;
         private int _selfPid = Process.GetCurrentProcess().Id;
@@ -236,33 +451,94 @@ namespace AntiRansomwareWebShield
         public ShieldAgentContext()
         {
             Directory.CreateDirectory(BaseDir);
+            try { if (File.Exists(StopAgentFlag)) File.Delete(StopAgentFlag); } catch { }
             File.WriteAllText(PidFile, _selfPid.ToString(), Encoding.UTF8);
 
+            ApplySelfProcessDaclHardening();
             InitTray();
             InitHotkeys();
             InitCanaryWatchers();
+            InitProcessStartWatcher();
 
-            _guardTimer = new System.Threading.Timer(GuardTick, null, 1000, 1200);
-            Log("Khởi động Khiên 24/7 Native C# v8.1 thành công (PID: " + _selfPid + ").");
-            _trayIcon.ShowBalloonTip(3000, "Anti-Ransomware WebShield v8.1",
-                "Khiên C# 24/7 đang bảo vệ ngầm (Ctrl+Shift+F12: Khóa khẩn cấp | Ctrl+Shift+F11: Cứu hộ).",
+            _guardTimer = new System.Threading.Timer(GuardTick, null, 700, 650);
+            Log("Khởi động Khiên 24/7 Native C# v9.0 (ETW RCE Tree Guard + Anti-icacls + Smart Entropy + Self-DACL) thành công (PID: " + _selfPid + ").");
+            _trayIcon.ShowBalloonTip(3500, "Anti-Ransomware WebShield v9.0",
+                "Khiên C# 24/7 v9.0 đang bảo vệ ngầm (Process Tree Guard + Anti-icacls + Smart Entropy + Phím tắt F12/F11).",
                 ToolTipIcon.Info);
+        }
+
+        private void ApplySelfProcessDaclHardening()
+        {
+            IntPtr pSd = IntPtr.Zero;
+            try
+            {
+                uint sdSize;
+                string sddl = "D:(D;;0x0801;;;WD)(A;;GA;;;SY)(A;;0x00101400;;;BA)(A;;0x00101000;;;WD)";
+                if (NativeMethods.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out pSd, out sdSize))
+                {
+                    bool daclPresent, daclDefaulted;
+                    IntPtr pDacl;
+                    if (NativeMethods.GetSecurityDescriptorDacl(pSd, out daclPresent, out pDacl, out daclDefaulted) && daclPresent)
+                    {
+                        NativeMethods.SetSecurityInfo(
+                            NativeMethods.GetCurrentProcess(),
+                            NativeMethods.SE_KERNEL_OBJECT,
+                            NativeMethods.DACL_SECURITY_INFORMATION,
+                            IntPtr.Zero, IntPtr.Zero, pDacl, IntPtr.Zero);
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                if (pSd != IntPtr.Zero) NativeMethods.LocalFree(pSd);
+            }
+        }
+
+        private void InitProcessStartWatcher()
+        {
+            try
+            {
+                WqlEventQuery q = new WqlEventQuery("SELECT * FROM Win32_ProcessStartTrace");
+                _procStartWatcher = new ManagementEventWatcher(q);
+                _procStartWatcher.EventArrived += OnProcessStartedEvent;
+                _procStartWatcher.Start();
+            }
+            catch
+            {
+                _procStartWatcher = null;
+            }
+        }
+
+        private void OnProcessStartedEvent(object sender, EventArrivedEventArgs e)
+        {
+            if (_isPaused || _isEmergencyActive) return;
+            try
+            {
+                int pid = Convert.ToInt32(e.NewEvent.Properties["ProcessID"].Value);
+                int ppid = Convert.ToInt32(e.NewEvent.Properties["ParentProcessID"].Value);
+                string rawName = Convert.ToString(e.NewEvent.Properties["ProcessName"].Value);
+                if (string.IsNullOrEmpty(rawName) || pid <= 4 || pid == _selfPid) return;
+                string pname = Path.GetFileNameWithoutExtension(rawName).ToLowerInvariant();
+                InspectSingleProcess(pid, ppid, pname, null);
+            }
+            catch { }
         }
 
         private void InitTray()
         {
             ContextMenu menu = new ContextMenu();
-            menu.MenuItems.Add("Trạng thái: Đang bảo vệ 24/7 (Event-Driven)").Enabled = false;
+            menu.MenuItems.Add("Trạng thái: Khiên v9.0 Đang Bảo Vệ 24/7").Enabled = false;
             menu.MenuItems.Add("-");
             menu.MenuItems.Add("Khóa Khẩn Cấp (Ctrl+Shift+F12)", delegate(object s, EventArgs e) { TriggerEmergencyLockdown("Người dùng kích hoạt từ Khay Hệ Thống", 0); });
             menu.MenuItems.Add("Xả Băng Cứu Hộ & Mở Mạng (Ctrl+Shift+F11)", delegate(object s, EventArgs e) { EmergencyRescueAll(); });
             menu.MenuItems.Add("-");
-            MenuItem pauseItem = new MenuItem("Tạm dừng Giám sát Bẫy");
+            MenuItem pauseItem = new MenuItem("Tạm dừng Giám sát Bẫy & RCE");
             pauseItem.Click += delegate(object s, EventArgs e)
             {
                 _isPaused = !_isPaused;
                 pauseItem.Checked = _isPaused;
-                Log(_isPaused ? "Người dùng TẠM DỪNG giám sát Khiên 24/7." : "Người dùng BẬT LẠI giám sát Khiên 24/7.");
+                Log(_isPaused ? "Người dùng TẠM DỪNG giám sát Khiên 24/7 v9.0." : "Người dùng BẬT LẠI giám sát Khiên 24/7 v9.0.");
             };
             menu.MenuItems.Add(pauseItem);
             menu.MenuItems.Add("Mở Nhật Ký Sự Cố (incident.log)", delegate(object s, EventArgs e)
@@ -274,7 +550,7 @@ namespace AntiRansomwareWebShield
 
             _trayIcon = new NotifyIcon();
             _trayIcon.Icon = SystemIcons.Shield;
-            _trayIcon.Text = "Anti-Ransomware WebShield v8.1 (Native C# 24/7)";
+            _trayIcon.Text = "Anti-Ransomware WebShield v9.0 (AI-RCE Defense)";
             _trayIcon.ContextMenu = menu;
             _trayIcon.Visible = true;
         }
@@ -337,7 +613,7 @@ namespace AntiRansomwareWebShield
             string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             byte[] docxHeader = new byte[] { 0x50, 0x4B, 0x03, 0x04 };
             byte[] rarHeader = new byte[] { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00 };
-            byte[] padBytes = Encoding.UTF8.GetBytes(" - ANTI-RANSOMWARE WEBSHIELD CANARY FILE - DO NOT MODIFY - ");
+            byte[] padBytes = Encoding.UTF8.GetBytes(" - ANTI-RANSOMWARE WEBSHIELD v9.0 CANARY FILE - DO NOT MODIFY - ");
 
             foreach (string dir in GetCanaryTargetDirectories())
             {
@@ -371,11 +647,11 @@ namespace AntiRansomwareWebShield
                 {
                     string watchDir = (cleanDir.Length == 2 && cleanDir[1] == ':') ? (cleanDir + "\\") : cleanDir;
                     FileSystemWatcher fsw = new FileSystemWatcher(watchDir);
-                    fsw.IncludeSubdirectories = false;
+                    fsw.IncludeSubdirectories = (cleanDir.Length > 2);
                     fsw.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size;
-                    fsw.Changed += OnCanaryEvent;
-                    fsw.Deleted += OnCanaryEvent;
-                    fsw.Renamed += OnCanaryRenamed;
+                    fsw.Changed += OnCanaryOrBurstEvent;
+                    fsw.Deleted += OnCanaryOrBurstEvent;
+                    fsw.Renamed += OnCanaryOrBurstRenamed;
                     fsw.EnableRaisingEvents = true;
                     _watchers.Add(fsw);
                 }
@@ -383,22 +659,163 @@ namespace AntiRansomwareWebShield
             }
         }
 
-        private void OnCanaryEvent(object sender, FileSystemEventArgs e)
+        private void OnCanaryOrBurstEvent(object sender, FileSystemEventArgs e)
         {
             if (_isPaused || _isEmergencyActive) return;
+            if (string.IsNullOrEmpty(e.FullPath)) return;
+            if (e.FullPath.StartsWith(BaseDir, StringComparison.OrdinalIgnoreCase)) return;
+
             if (_canaryPaths.Contains(e.FullPath))
             {
                 TriggerEmergencyLockdown("FileSystemWatcher phát hiện tác động trái phép (" + e.ChangeType + ") lên File Mồi: " + e.FullPath, 0);
+                return;
+            }
+
+            if (e.ChangeType == WatcherChangeTypes.Changed)
+            {
+                string fname = Path.GetFileName(e.FullPath);
+                if (string.IsNullOrEmpty(fname) || fname.StartsWith("~$")) return;
+                string ext = Path.GetExtension(e.FullPath);
+                if (!WatchedDocExts.Contains(ext)) return;
+
+                if (IsLikelyEncryptedContent(e.FullPath, ext))
+                {
+                    int distinctCount = RecordDistinctBurst(_modBurstFiles, e.FullPath, 3500);
+                    if (distinctCount >= 6)
+                    {
+                        TriggerEmergencyLockdown(
+                            "CẢM BIẾN SMART ENTROPY + MAGIC HEADER: Phát hiện " + distinctCount + " tệp tài liệu bị ghi đè dữ liệu mã hóa trong 3.5 giây (Tệp mới nhất: " + e.FullPath + ")",
+                            0);
+                    }
+                }
             }
         }
 
-        private void OnCanaryRenamed(object sender, RenamedEventArgs e)
+        private void OnCanaryOrBurstRenamed(object sender, RenamedEventArgs e)
         {
             if (_isPaused || _isEmergencyActive) return;
+            if (string.IsNullOrEmpty(e.OldFullPath)) return;
+            if (e.OldFullPath.StartsWith(BaseDir, StringComparison.OrdinalIgnoreCase)) return;
+
             if (_canaryPaths.Contains(e.OldFullPath))
             {
                 TriggerEmergencyLockdown("FileSystemWatcher phát hiện đổi tên trái phép File Mồi: " + e.OldFullPath + " -> " + e.Name, 0);
+                return;
             }
+
+            string oldName = Path.GetFileName(e.OldFullPath);
+            if (string.IsNullOrEmpty(oldName) || oldName.StartsWith("~$")) return;
+            string oldExt = Path.GetExtension(e.OldFullPath);
+            string newExt = Path.GetExtension(e.FullPath);
+            if (!string.Equals(oldExt, newExt, StringComparison.OrdinalIgnoreCase) && WatchedDocExts.Contains(oldExt))
+            {
+                int renCount = RecordDistinctBurst(_renameBurstFiles, e.FullPath, 3500);
+                if (renCount >= 8)
+                {
+                    double ent = CalculateFileEntropy(e.FullPath, null);
+                    if (ent >= 7.45 || renCount >= 14)
+                    {
+                        TriggerEmergencyLockdown(
+                            "CẢM BIẾN ĐỔI ĐUÔI HÀNG LOẠT: Phát hiện " + renCount + " tệp tài liệu bị đổi phần mở rộng trong 3.5 giây (Entropy " + ent.ToString("F2") + "/8.0) tại " + e.FullPath,
+                            0);
+                    }
+                }
+            }
+        }
+
+        private int RecordDistinctBurst(Dictionary<string, long> map, string path, long windowMs)
+        {
+            long nowTicks = DateTime.UtcNow.Ticks;
+            long cutoff = nowTicks - (windowMs * 10000L);
+            lock (_burstLock)
+            {
+                map[path] = nowTicks;
+                List<string> expired = new List<string>();
+                foreach (KeyValuePair<string, long> kv in map)
+                {
+                    if (kv.Value < cutoff) expired.Add(kv.Key);
+                }
+                for (int i = 0; i < expired.Count; i++) map.Remove(expired[i]);
+                return map.Count;
+            }
+        }
+
+        private static bool IsLikelyEncryptedContent(string filePath, string ext)
+        {
+            byte[] head = new byte[8];
+            double ent = CalculateFileEntropy(filePath, head);
+            if (ent < 7.45) return false;
+
+            if (WatchedPlainExts.Contains(ext))
+            {
+                return true;
+            }
+            if (WatchedZipOfficeExts.Contains(ext))
+            {
+                // File Office nén hợp lệ luôn bắt đầu bằng PK\x03\x04; nếu mất magic header + entropy cao -> bị mã hóa!
+                bool validZip = (head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04);
+                return !validZip;
+            }
+            if (string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                bool validPdf = (head[0] == 0x25 && head[1] == 0x50 && head[2] == 0x44 && head[3] == 0x46);
+                return !validPdf;
+            }
+            return false;
+        }
+
+        private static double CalculateFileEntropy(string filePath, byte[] outHeader)
+        {
+            try
+            {
+                if (!File.Exists(filePath)) return 0.0;
+                byte[] buf = new byte[8192];
+                int read = 0;
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (fs.Length < 256) return 0.0;
+                    read = fs.Read(buf, 0, buf.Length);
+                }
+                if (read < 256) return 0.0;
+                if (outHeader != null)
+                {
+                    int copyLen = Math.Min(outHeader.Length, read);
+                    Array.Copy(buf, 0, outHeader, 0, copyLen);
+                }
+
+                int[] freq = new int[256];
+                for (int i = 0; i < read; i++) freq[buf[i]]++;
+
+                double entropy = 0.0;
+                double len = (double)read;
+                for (int i = 0; i < 256; i++)
+                {
+                    if (freq[i] == 0) continue;
+                    double p = freq[i] / len;
+                    entropy -= p * Math.Log(p, 2.0);
+                }
+                return entropy;
+            }
+            catch
+            {
+                return 0.0;
+            }
+        }
+
+        private bool IsAclOperationAuthorized()
+        {
+            try
+            {
+                if (!File.Exists(AuthFlagFile)) return false;
+                string txt = File.ReadAllText(AuthFlagFile, Encoding.UTF8).Trim();
+                long expTicks;
+                if (long.TryParse(txt, out expTicks))
+                {
+                    return DateTime.UtcNow.Ticks <= expTicks;
+                }
+            }
+            catch { }
+            return false;
         }
 
         private void CheckTempUnfreezeExpiration()
@@ -415,6 +832,7 @@ namespace AntiRansomwareWebShield
                     {
                         if (File.Exists(AutoRelockScript))
                         {
+                            WriteInternalAuthFlag(25);
                             RunHidden("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + AutoRelockScript + "\"");
                             _trayIcon.ShowBalloonTip(4000, "Hết thời gian mở băng tạm thời",
                                 "Hệ thống đã tự động ĐÓNG BĂNG trở lại các thư mục Kho Vault!",
@@ -426,8 +844,154 @@ namespace AntiRansomwareWebShield
             catch { }
         }
 
+        private void WriteInternalAuthFlag(int seconds)
+        {
+            try
+            {
+                long exp = DateTime.UtcNow.AddSeconds(seconds).Ticks;
+                File.WriteAllText(AuthFlagFile, exp.ToString(), Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        private void InspectSingleProcess(int pid, int ppid, string pname, Dictionary<int, string> pidNameMap)
+        {
+            lock (_lockObj)
+            {
+                if (_handledPids.Contains(pid)) return;
+            }
+
+            // 1. Chặn công cụ xóa Shadow Copy / Backup
+            if (ArrayIndexOf(CriticalBins, pname) >= 0)
+            {
+                MarkPidHandled(pid);
+                SuspendProcessByPid(pid);
+                if (ppid <= 0) ppid = GetParentPid(pid);
+                if (ppid > 4 && ppid != _selfPid) SuspendProcessByPid(ppid);
+                TryKillPid(pid);
+                TriggerEmergencyLockdown("Phát hiện công cụ xóa Shadow Copy/Backup: " + pname + ".exe (PID " + pid + ", Parent PID " + ppid + ")", ppid);
+                return;
+            }
+
+            // 2. Anti-icacls / Anti-takeown Kill-Switch
+            if (ArrayIndexOf(AclTamperBins, pname) >= 0 && !IsAclOperationAuthorized())
+            {
+                if (ppid <= 0) ppid = GetParentPid(pid);
+                if (ppid != _selfPid)
+                {
+                    string cmd = GetProcessCommandLine(pid).ToLowerInvariant();
+                    bool touchesVaultOrUser = false;
+                    if (cmd.Contains("/remove") || cmd.Contains("/reset") || cmd.Contains("/grant") || cmd.Contains("/f"))
+                    {
+                        List<string> allVaults = LoadAllVaultPrefixes();
+                        for (int v = 0; v < allVaults.Count; v++)
+                        {
+                            if (cmd.Contains(allVaults[v].TrimEnd('\\'))) { touchesVaultOrUser = true; break; }
+                        }
+                        if (!touchesVaultOrUser && (cmd.Contains("s-1-1-0") || cmd.Contains("everyone") || cmd.Contains("antiransomwareshield")))
+                        {
+                            touchesVaultOrUser = true;
+                        }
+                    }
+
+                    if (touchesVaultOrUser)
+                    {
+                        MarkPidHandled(pid);
+                        SuspendProcessByPid(pid);
+                        if (ppid > 4 && ppid != _selfPid) SuspendProcessByPid(ppid);
+                        TryKillPid(pid);
+                        TriggerEmergencyLockdown("ANTI-ICACLS KILL-SWITCH: Chặn lệnh gỡ khóa trái phép [" + pname + ".exe] từ PID cha " + ppid + " (" + cmd + ")", ppid);
+                        return;
+                    }
+                }
+            }
+
+            // 3. Process Tree Guard (Chống RCE từ AI / Python / Node / Office / Trình duyệt)
+            if (ArrayIndexOf(DangerousChildren, pname) >= 0)
+            {
+                if (ppid <= 0) ppid = GetParentPid(pid);
+                string parentName = ResolveProcessName(ppid, pidNameMap);
+                if (!string.IsNullOrEmpty(parentName) && ArrayIndexOf(SuspectParents, parentName) >= 0)
+                {
+                    string cmd = GetProcessCommandLine(pid).ToLowerInvariant();
+                    bool isOfficeSpawn = (ArrayIndexOf(OfficeParents, parentName) >= 0);
+                    bool hasHighRiskArg = false;
+                    for (int k = 0; k < HighRiskCmdTokens.Length; k++)
+                    {
+                        if (cmd.Contains(HighRiskCmdTokens[k])) { hasHighRiskArg = true; break; }
+                    }
+
+                    if (isOfficeSpawn || hasHighRiskArg)
+                    {
+                        MarkPidHandled(pid);
+                        SuspendProcessByPid(pid);
+                        if (ppid > 4 && ppid != _selfPid) SuspendProcessByPid(ppid);
+                        Log("[RCE_TREE_GUARD] Đã đóng băng chuỗi RCE: " + parentName + ".exe (" + ppid + ") -> " + pname + ".exe (" + pid + ") | CMD: " + cmd);
+                        TriggerEmergencyLockdown(
+                            "RCE PROCESS TREE GUARD: Phát hiện [" + parentName + ".exe] tự đẻ tiến trình nguy hiểm [" + pname + ".exe]!\r\nLệnh: " + cmd,
+                            ppid);
+                        return;
+                    }
+                }
+            }
+
+            // 4. Chặn công cụ Infostealer
+            if (ArrayIndexOf(StealerTools, pname) >= 0)
+            {
+                MarkPidHandled(pid);
+                SuspendProcessByPid(pid);
+                Log("[INFOSTEALER] Đã đóng băng Kernel tiến trình nguy hiểm: " + pname + ".exe (PID " + pid + ")");
+                _trayIcon.ShowBalloonTip(5000, "Cảnh báo Infostealer!",
+                    "Đã đóng băng tiến trình nghi vấn: " + pname + ".exe (PID " + pid + ")",
+                    ToolTipIcon.Warning);
+            }
+        }
+
+        private void MarkPidHandled(int pid)
+        {
+            lock (_lockObj)
+            {
+                if (_handledPids.Count > 500) _handledPids.Clear();
+                _handledPids.Add(pid);
+            }
+        }
+
+        private static string ResolveProcessName(int pid, Dictionary<int, string> map)
+        {
+            if (pid <= 4) return string.Empty;
+            string name;
+            if (map != null && map.TryGetValue(pid, out name)) return name;
+            try
+            {
+                using (Process p = Process.GetProcessById(pid))
+                {
+                    return p.ProcessName.ToLowerInvariant();
+                }
+            }
+            catch { return string.Empty; }
+        }
+
+        private static void TryKillPid(int pid)
+        {
+            try
+            {
+                using (Process p = Process.GetProcessById(pid))
+                {
+                    p.Kill();
+                }
+            }
+            catch { }
+        }
+
         private void GuardTick(object state)
         {
+            if (File.Exists(StopAgentFlag))
+            {
+                try { File.Delete(StopAgentFlag); } catch { }
+                ShutdownAgent();
+                return;
+            }
+
             if (_isPaused) return;
             try
             {
@@ -435,6 +999,12 @@ namespace AntiRansomwareWebShield
 
                 List<string> fullLockedVaults = LoadFullLockedVaultPrefixes();
                 Process[] procs = Process.GetProcesses();
+                Dictionary<int, string> pidNameMap = new Dictionary<int, string>();
+                for (int i = 0; i < procs.Length; i++)
+                {
+                    try { pidNameMap[procs[i].Id] = procs[i].ProcessName.ToLowerInvariant(); } catch { }
+                }
+
                 foreach (Process p in procs)
                 {
                     try
@@ -443,30 +1013,7 @@ namespace AntiRansomwareWebShield
                         if (pid <= 4 || pid == _selfPid) continue;
                         string pname = p.ProcessName.ToLowerInvariant();
 
-                        for (int i = 0; i < CriticalBins.Length; i++)
-                        {
-                            if (pname == CriticalBins[i])
-                            {
-                                SuspendProcessByPid(pid);
-                                int ppid = GetParentPid(pid);
-                                if (ppid > 4 && ppid != _selfPid) SuspendProcessByPid(ppid);
-                                try { p.Kill(); } catch { }
-                                TriggerEmergencyLockdown("Phát hiện công cụ xóa Shadow Copy/Backup: " + pname + ".exe (PID " + pid + ", Parent PID " + ppid + ")", ppid);
-                                return;
-                            }
-                        }
-
-                        for (int i = 0; i < StealerTools.Length; i++)
-                        {
-                            if (pname == StealerTools[i])
-                            {
-                                SuspendProcessByPid(pid);
-                                Log("[INFOSTEALER] Đã đóng băng Kernel tiến trình nguy hiểm: " + pname + ".exe (PID " + pid + ")");
-                                _trayIcon.ShowBalloonTip(5000, "Cảnh báo Infostealer!",
-                                    "Đã đóng băng tiến trình nghi vấn: " + pname + ".exe (PID " + pid + ")",
-                                    ToolTipIcon.Warning);
-                            }
-                        }
+                        InspectSingleProcess(pid, 0, pname, pidNameMap);
 
                         if (fullLockedVaults.Count > 0)
                         {
@@ -478,6 +1025,7 @@ namespace AntiRansomwareWebShield
                                 {
                                     if (exeLow.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                                     {
+                                        MarkPidHandled(pid);
                                         SuspendProcessByPid(pid);
                                         try { p.Kill(); } catch { }
                                         RunHidden("taskkill.exe", "/F /T /PID " + pid);
@@ -496,6 +1044,32 @@ namespace AntiRansomwareWebShield
                 }
             }
             catch { }
+        }
+
+        private static int ArrayIndexOf(string[] arr, string val)
+        {
+            for (int i = 0; i < arr.Length; i++)
+            {
+                if (arr[i] == val) return i;
+            }
+            return -1;
+        }
+
+        private static string GetProcessCommandLine(int pid)
+        {
+            try
+            {
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE ProcessId = " + pid))
+                {
+                    foreach (ManagementObject obj in searcher.Get())
+                    {
+                        object val = obj["CommandLine"];
+                        if (val != null) return val.ToString();
+                    }
+                }
+            }
+            catch { }
+            return string.Empty;
         }
 
         private List<string> LoadFullLockedVaultPrefixes()
@@ -520,6 +1094,25 @@ namespace AntiRansomwareWebShield
             return list;
         }
 
+        private List<string> LoadAllVaultPrefixes()
+        {
+            List<string> list = new List<string>();
+            try
+            {
+                if (!File.Exists(VaultFile)) return list;
+                string[] lines = File.ReadAllLines(VaultFile, Encoding.UTF8);
+                foreach (string line in lines)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    string[] parts = line.Split('|');
+                    string p = parts[0].Trim().TrimEnd('\\');
+                    if (p.Length > 3) list.Add(p.ToLowerInvariant() + "\\");
+                }
+            }
+            catch { }
+            return list;
+        }
+
         private void TriggerEmergencyLockdown(string reason, int culpritPid)
         {
             lock (_lockObj)
@@ -530,6 +1123,7 @@ namespace AntiRansomwareWebShield
 
             try
             {
+                WriteInternalAuthFlag(30);
                 Log("[EMERGENCY_LOCKDOWN] " + reason);
                 RunHidden("netsh.exe", "advfirewall set allprofiles firewallpolicy blockinbound,blockoutbound");
                 if (culpritPid > 4 && culpritPid != _selfPid)
@@ -550,13 +1144,13 @@ namespace AntiRansomwareWebShield
                 Console.Beep(1400, 200);
 
                 DialogResult dr = MessageBox.Show(
-                    "KHIÊN 24/7 ĐÃ KÍCH HOẠT PHONG TỎA KHẨN CẤP!\r\n\r\n" +
+                    "KHIÊN 24/7 v9.0 ĐÃ KÍCH HOẠT PHONG TỎA KHẨN CẤP!\r\n\r\n" +
                     "Nguyên nhân: " + reason + "\r\n\r\n" +
                     "- Đã khóa Tường lửa Windows (Chặn Outbound).\r\n" +
                     "- Đã khóa chống ghi Read-Only các thư mục người dùng.\r\n\r\n" +
                     "Nhấn YES để GIỮ NGUYÊN PHONG TỎA.\r\n" +
-                    "Nhấn NO nếu bạn xóa nhầm File Mồi và muốn XẢ BĂNG + MỞ MẠNG NGAY.",
-                    "BÁO ĐỘNG ĐỎ - Anti-Ransomware WebShield v8.1",
+                    "Nhấn NO nếu là báo động giả và muốn XẢ BĂNG + MỞ MẠNG NGAY.",
+                    "BÁO ĐỘNG ĐỎ - Anti-Ransomware WebShield v9.0",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button1,
@@ -575,6 +1169,7 @@ namespace AntiRansomwareWebShield
 
         private void EmergencyRescueAll()
         {
+            WriteInternalAuthFlag(30);
             Log("[RESCUE] Kích hoạt xả băng cứu hộ & mở lại Tường lửa.");
             foreach (string d in GetCanaryTargetDirectories())
             {
@@ -662,7 +1257,7 @@ namespace AntiRansomwareWebShield
         {
             try
             {
-                string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] [AGENT-247] " + msg + Environment.NewLine;
+                string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] [AGENT-v9.0] " + msg + Environment.NewLine;
                 File.AppendAllText(LogFile, line, Encoding.UTF8);
             }
             catch { }
@@ -684,8 +1279,17 @@ namespace AntiRansomwareWebShield
 
         private void ShutdownAgent()
         {
-            Log("Tắt Khiên 24/7 theo yêu cầu người dùng.");
+            Log("Tắt Khiên 24/7 v9.0 theo yêu cầu hợp lệ.");
             try { if (_guardTimer != null) _guardTimer.Dispose(); } catch { }
+            try
+            {
+                if (_procStartWatcher != null)
+                {
+                    _procStartWatcher.Stop();
+                    _procStartWatcher.Dispose();
+                }
+            }
+            catch { }
             DisposeWatchers();
             try { if (_hotkeyWin != null) _hotkeyWin.Dispose(); } catch { }
             try { if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); } } catch { }
@@ -700,7 +1304,7 @@ namespace AntiRansomwareWebShield
         static void Main()
         {
             bool createdNew;
-            using (Mutex mutex = new Mutex(true, "Global\\AntiRansomwareWebShield_Agent_v81", out createdNew))
+            using (Mutex mutex = new Mutex(true, "Global\\AntiRansomwareWebShield_Agent_v90", out createdNew))
             {
                 if (!createdNew) return;
                 Application.EnableVisualStyles();
@@ -712,13 +1316,16 @@ namespace AntiRansomwareWebShield
 }
 '@
 
+# ==============================================================================
+# 3B. GIAO DIỆN WEB LOCALHOST NHÚNG SẴN (6 TAB - v9.0)
+# ==============================================================================
 $Global:WebUiHtml = @'
 <!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Anti-Ransomware WebShield v8.1 — Phòng Thủ 1-Click &amp; Dọn Macro VBA</title>
+<title>Anti-Ransomware WebShield v9.0 — AI-Defense &amp; Windows Sandbox</title>
 <style>
   :root {
     --bg: #0f172a; --card: #1e293b; --card2: #263349; --border: #334155;
@@ -727,7 +1334,7 @@ $Global:WebUiHtml = @'
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
   body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 20px; }
-  .wrap { max-width: 1080px; margin: 0 auto; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
   header {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
     background: linear-gradient(135deg, #1e293b, #0f172a); border: 1px solid var(--border);
@@ -745,12 +1352,14 @@ $Global:WebUiHtml = @'
   .badge.off { border-color: var(--red); color: #fca5a5; }
   .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
   .tab {
-    padding: 10px 15px; border-radius: 10px; border: 1px solid var(--border);
-    background: var(--card); color: var(--muted); font-weight: 600; font-size: 13.5px; cursor: pointer;
+    padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer;
     transition: .15s;
   }
   .tab:hover { color: var(--text); border-color: var(--primary); }
   .tab.active { background: var(--primary-d); color: #fff; border-color: var(--primary); }
+  .tab.new-tab { border-color: rgba(168,85,247,.55); color: #e9d5ff; }
+  .tab.new-tab.active { background: #7e22ce; border-color: #c084fc; color: #fff; }
   .panel { display: none; }
   .panel.active { display: block; }
   .card {
@@ -808,7 +1417,7 @@ $Global:WebUiHtml = @'
     height: 290px; overflow-y: auto; white-space: pre-wrap; line-height: 1.45;
   }
   #toast {
-    position: fixed; right: 20px; bottom: 20px; max-width: 440px; padding: 12px 16px;
+    position: fixed; right: 20px; bottom: 20px; max-width: 460px; padding: 12px 16px;
     border-radius: 10px; background: #0284c7; color: #fff; font-weight: 600; font-size: 13.5px;
     box-shadow: 0 10px 30px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: .25s; z-index: 99;
   }
@@ -822,17 +1431,16 @@ $Global:WebUiHtml = @'
 <div class="wrap">
   <header>
     <div class="brand">
-      <h1>Anti-Ransomware WebShield v8.1</h1>
-      <p>PowerShell 1-Click Localhost UI • Kho Đóng Băng Sạch • Mở Băng Tạm 15p • Dọn Macro VBA • Khiên C# 24/7</p>
+      <h1>Anti-Ransomware WebShield v9.0 — AI-Defense &amp; Sandbox</h1>
+      <p>Kho Đóng Băng Sạch • Dọn Macro VBA • Windows Sandbox 1-Click &amp; Hạ Quyền Low-IL • Khiên C# 24/7 Chống RCE AI</p>
     </div>
     <div class="badges">
       <span id="bdAdmin" class="badge ok">Administrator</span>
-      <span id="bdAgent" class="badge warn">Khiên 24/7: Đang kiểm tra...</span>
+      <span id="bdAgent" class="badge warn">Khiên v9.0: Đang kiểm tra...</span>
       <button class="btn ghost sm" onclick="shutdownUI()">Đóng Web UI</button>
     </div>
   </header>
 
-  <!-- BANNER MỞ BĂNG TẠM THỜI HIỂN THỊ XUYÊN SUỐT CÁC TAB -->
   <div id="tempBanner" class="banner-temp">
     <div class="row">
       <span id="tempCountdown" class="timer-pill">15:00</span>
@@ -846,18 +1454,19 @@ $Global:WebUiHtml = @'
 
   <div class="tabs">
     <button class="tab active" onclick="switchTab('vault', this)">1. Kho Đóng Băng &amp; Mở Tạm 15p</button>
-    <button class="tab" onclick="switchTab('macro', this)">2. Dọn Sạch Macro VBA (.docm → .docx)</button>
-    <button class="tab" onclick="switchTab('agent', this)">3. Khiên 24/7 (C# csc.exe)</button>
-    <button class="tab" onclick="switchTab('harden', this)">4. Gia Cố Windows 1-Click</button>
-    <button class="tab" onclick="switchTab('rescue', this)">5. Cứu Hộ &amp; Nhật Ký</button>
+    <button class="tab" onclick="switchTab('macro', this)">2. Dọn Macro VBA</button>
+    <button class="tab new-tab" onclick="switchTab('sandbox', this)">3. Sandbox &amp; Hạ Quyền (Mới)</button>
+    <button class="tab" onclick="switchTab('agent', this)">4. Khiên 24/7 v9.0 (C#)</button>
+    <button class="tab" onclick="switchTab('harden', this)">5. Gia Cố Windows</button>
+    <button class="tab" onclick="switchTab('rescue', this)">6. Cứu Hộ &amp; Nhật Ký</button>
   </div>
 
-  <!-- TAB 1: CLEAN VAULT + TEMP UNFREEZE 15 MIN -->
+  <!-- TAB 1: CLEAN VAULT + TEMP UNFREEZE -->
   <section id="tab-vault" class="panel active">
     <div class="card">
       <h2>Thêm &amp; Đóng Băng Thư Mục Sạch (Không rải File Mồi bên trong)</h2>
       <p class="sub">
-        <b>Khóa Tuyệt Đối (F)</b> tự động <b>Kill mọi tiến trình đang chạy từ thư mục</b>, đóng cửa sổ Explorer đang mở thư mục rồi khóa NTFS bằng SID <code>*S-1-1-0</code> (cấm mở, chạy file <code>.exe</code>, sửa và xóa).
+        <b>Khóa Tuyệt Đối (F)</b> tự động <b>Kill mọi tiến trình đang chạy từ thư mục</b>, đóng cửa sổ Explorer đang mở thư mục rồi khóa NTFS bằng SID <code>*S-1-1-0</code>.
       </p>
       <div class="row">
         <input type="text" id="inpFolder" placeholder="Nhập đường dẫn thư mục (VD: E:\WPS Office) hoặc bấm Chọn Folder...">
@@ -884,7 +1493,7 @@ $Global:WebUiHtml = @'
         </div>
       </div>
       <p class="sub" style="margin-bottom:0;">
-        Khi bấm mở băng tạm, toàn bộ thư mục Vault đang khóa sẽ tạm mở để bạn chỉnh sửa/lưu tài liệu. Hệ thống tự tạo tác vụ hẹn giờ Windows (<code>Task Scheduler</code>) nên <b>hết giờ vẫn tự khóa đúng chế độ cũ (F hoặc W,D) kể cả khi bạn đã tắt trình duyệt hoặc cúp điện/khởi động lại máy</b>.
+        Tự động tạo tác vụ hẹn giờ trên Windows <code>Task Scheduler</code> và cấp cờ xác thực cho Khiên v9.0 — hết giờ vẫn tự khóa đúng chế độ cũ kể cả khi bạn đóng trình duyệt.
       </p>
     </div>
 
@@ -908,12 +1517,12 @@ $Global:WebUiHtml = @'
     </div>
   </section>
 
-  <!-- TAB 2: VBA MACRO CLEANER (.DOCM -> .DOCX / .XLSM -> .XLSX / .PPTM -> .PPTX) -->
+  <!-- TAB 2: VBA MACRO CLEANER -->
   <section id="tab-macro" class="panel">
     <div class="card">
-      <h2>Dọn Sạch Macro VBA Chuẩn OpenXML (Không Cần Mở Word/Excel — Chống Kích Hoạt Mã Độc)</h2>
+      <h2>Dọn Sạch Macro VBA Chuẩn OpenXML (Không Cần Mở Word/Excel)</h2>
       <p class="sub">
-        Sử dụng lõi <b>.NET ZIP/XML</b> bóc tách trực tiếp cấu trúc tệp Office: loại bỏ hoàn toàn <code>vbaProject.bin</code>, <code>vbaData.xml</code>, cập nhật <code>[Content_Types].xml</code> &amp; quan hệ <code>.rels</code> rồi chuyển đổi sạch <b><code>.docm</code> → <code>.docx</code></b>, <b><code>.xlsm</code> → <code>.xlsx</code></b>, <b><code>.pptm</code> → <code>.pptx</code></b>. Không mở ứng dụng Office nên mã độc Macro không thể chạy.
+        Bóc tách trực tiếp cấu trúc ZIP/XML để loại bỏ <code>vbaProject.bin</code> &amp; chuyển đổi sạch <code>.docm → .docx</code>, <code>.xlsm → .xlsx</code>, <code>.pptm → .pptx</code>.
       </p>
       <div class="row" style="margin-bottom:10px;">
         <input type="text" id="inpMacroTarget" placeholder="Chọn 1 file (.docm/.xlsm/.pptm) hoặc 1 thư mục cần quét dọn...">
@@ -924,7 +1533,7 @@ $Global:WebUiHtml = @'
       <div class="row" style="justify-content:space-between;">
         <div class="row">
           <label class="chk"><input type="checkbox" id="chkSubdirs" checked> Quét cả thư mục con</label>
-          <label class="chk"><input type="checkbox" id="chkQuarantine" checked> Cách ly file gốc sang thư mục <code>_Macro_Quarantine</code> sau khi tạo bản sạch</label>
+          <label class="chk"><input type="checkbox" id="chkQuarantine" checked> Cách ly file gốc sang <code>_Macro_Quarantine</code></label>
         </div>
         <div class="row">
           <button class="btn green" onclick="cleanAllScanned()">Dọn Sạch Tất Cả File Đã Quét</button>
@@ -946,16 +1555,63 @@ $Global:WebUiHtml = @'
     </div>
   </section>
 
-  <!-- TAB 3: 24/7 C# SHIELD -->
+  <!-- TAB 3: WINDOWS SANDBOX 1-CLICK & LOW INTEGRITY RUNNER -->
+  <section id="tab-sandbox" class="panel">
+    <div class="card">
+      <h2>Cách Ly Tuyệt Đối Bằng Windows Sandbox 1-Click (Chống RCE &amp; Mã Độc AI)</h2>
+      <p class="sub">
+        Tự động sinh tệp cấu hình <code>.wsb</code> an toàn (ngắt mạng, tắt Clipboard, tắt GPU/Audio/Printer, gắn dữ liệu chế độ <b>Chỉ đọc ReadOnly</b>). Nếu chọn 1 tệp lẻ, WebShield tự sao chép duy nhất tệp đó vào khu đệm <code>SandboxStage</code> để không lộ các tệp khác trong thư mục của bạn.
+      </p>
+      <div id="sbStatusBox" class="h-item" style="margin-bottom:14px;">Đang kiểm tra trạng thái Windows Sandbox...</div>
+      <div class="row" style="margin-bottom:12px;">
+        <input type="text" id="inpSandboxTarget" placeholder="Chọn file lạ (.exe, .py, .ps1, .zip, .pdf...) hoặc thư mục cần mở thử...">
+        <button class="btn ghost" onclick="browseAnyFile('inpSandboxTarget')">Chọn 1 File...</button>
+        <button class="btn ghost" onclick="browseFolder('inpSandboxTarget')">Chọn Thư Mục...</button>
+      </div>
+      <div class="row" style="margin-bottom:14px; justify-content:space-between;">
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="chkSbNet"> Cho phép Internet (Mặc định tắt để chống RCE)</label>
+          <label class="chk"><input type="checkbox" id="chkSbClip"> Cho phép Copy/Paste Clipboard</label>
+        </div>
+        <div class="row">
+          <span style="font-size:13px; color:var(--muted);">RAM Sandbox:</span>
+          <select id="selSbRam">
+            <option value="2048" selected>2048 MB (Tối ưu máy 8GB RAM)</option>
+            <option value="3072">3072 MB</option>
+            <option value="4096">4096 MB</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn purple" onclick="launchSandbox(false)">Mở Ngay Trong Windows Sandbox (ReadOnly)</button>
+        <button class="btn ghost" onclick="launchSandbox(true)">Xuất File SafeBox_WebShield.wsb Ra Desktop</button>
+        <button class="btn amber" id="btnEnableSb" style="display:none;" onclick="enableWindowsSandbox()">Bật Tính Năng Windows Sandbox</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Chạy Nhanh Ở Mức Quyền Thấp (Restricted Token + Low Integrity — Tiết Kiệm RAM)</h2>
+      <p class="sub">
+        Khi không tiện mở Windows Sandbox 2GB RAM, chế độ này gọi Win32 API (<code>CreateRestrictedToken</code> + SID <code>S-1-16-4096</code>) để tước toàn bộ quyền Administrator và hạ tiến trình xuống mức <b>Low Integrity</b> (không thể ghi đè tài liệu người dùng hay Registry hệ thống).
+      </p>
+      <div class="row">
+        <input type="text" id="inpLowIlTarget" placeholder="Chọn tệp .exe / .bat / .ps1 cần chạy hạ quyền...">
+        <button class="btn ghost" onclick="browseAnyFile('inpLowIlTarget')">Chọn Tệp...</button>
+        <button class="btn green" onclick="runLowIntegrity()">Chạy Hạ Quyền (Low-IL)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: 24/7 C# SHIELD v9.0 -->
   <section id="tab-agent" class="panel">
     <div class="card">
-      <h2>Khiên Thường Trú 24/7 Tự Biên Dịch Bằng C# (<code>csc.exe</code> Có Sẵn Trên Windows)</h2>
+      <h2>Khiên Thường Trú 24/7 v9.0 (C# <code>csc.exe</code> — Chống RCE AI, Smart Entropy &amp; Anti-icacls)</h2>
       <p class="sub">
-        Tự biên dịch trực tiếp <b>ShieldGuard247.exe</b> (~32 KB) ngay trên máy bằng trình biên dịch .NET Framework có sẵn. Chạy ẩn dưới khay hệ thống bằng <b>FileSystemWatcher theo sự kiện</b> (~0% CPU), kết hợp P/Invoke <code>NtSuspendProcess</code>, canh giờ tự động khóa lại sau Mở băng tạm 15 phút, chặn công cụ xóa Shadow Copy, chống Infostealer và phím tắt <code>Ctrl+Shift+F12</code> / <code>Ctrl+Shift+F11</code>.
+        Biên dịch nội bộ tại chỗ (~38 KB). Bổ sung 4 lớp mới: <b>ETW Process Tree Guard</b> (treo ngay khi Python/Node/Office/Trình duyệt đẻ shell nguy hiểm), <b>Anti-icacls Kill-Switch</b> (chặn gỡ khóa Vault trái phép), <b>Cảm biến Smart Entropy + Magic Header</b> và <b>Tự bảo vệ Process DACL</b> chống <code>taskkill</code>.
       </p>
       <div id="agentInfo" class="h-item" style="margin-bottom:14px;">Đang kiểm tra trạng thái Khiên 24/7...</div>
       <div class="row">
-        <button class="btn green" onclick="agentAction('install_start')">Biên Dịch &amp; Bật Khiên 24/7</button>
+        <button class="btn green" onclick="agentAction('install_start')">Biên Dịch &amp; Bật Khiên v9.0</button>
         <button class="btn amber" onclick="agentAction('stop')">Tắt Khiên Tạm Thời</button>
         <button class="btn" onclick="agentAction('toggle_autostart')">Bật/Tắt Tự Khởi Động (Task Scheduler)</button>
         <button class="btn red" onclick="agentAction('uninstall')">Gỡ Sạch Khiên 24/7</button>
@@ -963,20 +1619,20 @@ $Global:WebUiHtml = @'
     </div>
   </section>
 
-  <!-- TAB 4: HARDENING -->
+  <!-- TAB 5: HARDENING -->
   <section id="tab-harden" class="panel">
     <div class="card">
-      <h2>Gia Cố Bảo Mật Windows 1-Click (Dùng Công Cụ Gốc Của Hệ Điều Hành)</h2>
-      <p class="sub">Mọi tùy chọn gọi trực tiếp <code>netsh</code>, <code>Set-MpPreference</code> và Registry chuẩn Windows, giữ hiệu lực bền vững kể cả khi tắt Web UI.</p>
+      <h2>Gia Cố Bảo Mật Windows 1-Click</h2>
+      <p class="sub">Mọi tùy chọn ghi trực tiếp vào Windows Firewall, Windows Security và Registry chuẩn hệ điều hành.</p>
       <div class="grid2" id="hardenGrid">Đang tải trạng thái hệ thống...</div>
     </div>
   </section>
 
-  <!-- TAB 5: RESCUE & LOGS -->
+  <!-- TAB 6: RESCUE & LOGS -->
   <section id="tab-rescue" class="panel">
     <div class="card">
       <h2>Cứu Hộ Xả Băng Khẩn Cấp (2 Bước Chuẩn)</h2>
-      <p class="sub">Mở khóa thư mục gốc trước rồi quét đệ quy <code>/T /C</code> xuống cấp con — tránh hoàn toàn lỗi <code>Access is denied</code> trên thư mục khóa (F).</p>
+      <p class="sub">Mở khóa thư mục gốc trước rồi quét đệ quy <code>/T /C</code> xuống cấp con — tránh hoàn toàn lỗi <code>Access is denied</code>.</p>
       <div class="row" style="margin-bottom:12px;">
         <input type="text" id="inpRescuePath" placeholder="Nhập đường dẫn thư mục bị khóa kẹt (VD: E:\WPS Office)">
         <button class="btn amber" onclick="rescueSinglePath()">Xả Băng 2 Bước Mục Này</button>
@@ -996,7 +1652,7 @@ $Global:WebUiHtml = @'
     </div>
   </section>
 
-  <footer>Bản quyền sở hữu trí tuệ: Nguyễn Hà Thái Trọng &amp; Gemini — Anti-Ransomware WebShield v8.1</footer>
+  <footer>Bản quyền sở hữu trí tuệ: Nguyễn Hà Thái Trọng &amp; Gemini — Anti-Ransomware WebShield v9.0</footer>
 </div>
 <div id="toast"></div>
 
@@ -1026,7 +1682,7 @@ function toast(msg, type) {
   el.textContent = msg;
   el.className = 'show ' + (type || '');
   clearTimeout(window._tt);
-  window._tt = setTimeout(() => { el.className = ''; }, 4200);
+  window._tt = setTimeout(() => { el.className = ''; }, 4500);
 }
 
 function switchTab(name, btn) {
@@ -1035,6 +1691,7 @@ function switchTab(name, btn) {
   document.getElementById('tab-' + name).classList.add('active');
   btn.classList.add('active');
   if (name === 'vault') { loadVaults(); loadTempStatus(); }
+  if (name === 'sandbox') loadSandboxStatus();
   if (name === 'agent') loadAgentStatus();
   if (name === 'harden') loadHardening();
   if (name === 'rescue') loadLogs();
@@ -1053,6 +1710,14 @@ async function browseMacroFile() {
     toast('Đang mở hộp thoại chọn tệp Office...', '');
     const res = await api('/api/browse-file', {});
     if (res.path) document.getElementById('inpMacroTarget').value = res.path;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function browseAnyFile(targetInputId) {
+  try {
+    toast('Đang mở hộp thoại chọn tệp...', '');
+    const res = await api('/api/browse-anyfile', {});
+    if (res.path) document.getElementById(targetInputId).value = res.path;
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -1250,16 +1915,57 @@ async function cleanAllScanned() {
 async function checkNormalDotm() {
   try {
     const res = await api('/api/macro/check-normal', {});
-    if (!res.exists) {
-      return toast('Không thấy Normal.dotm bất thường (Word đang sạch mặc định).', 'ok');
-    }
-    if (!res.hasVba) {
-      return toast('Normal.dotm hiện tại KHÔNG chứa vbaProject.bin (An toàn).', 'ok');
-    }
-    if (confirm('PHÁT HIỆN Normal.dotm CÓ CHỨA MACRO VBA!\nĐường dẫn: ' + res.path + '\n\nBạn có muốn sao lưu rồi dọn sạch vbaProject.bin trong Normal.dotm ngay không? (Lưu ý: Đóng Microsoft Word trước khi dọn)')) {
+    if (!res.exists) return toast('Không thấy Normal.dotm bất thường (Word đang sạch mặc định).', 'ok');
+    if (!res.hasVba) return toast('Normal.dotm hiện tại KHÔNG chứa vbaProject.bin (An toàn).', 'ok');
+    if (confirm('PHÁT HIỆN Normal.dotm CÓ CHỨA MACRO VBA!\nĐường dẫn: ' + res.path + '\n\nBạn có muốn sao lưu rồi dọn sạch ngay không? (Đóng Word trước khi dọn)')) {
       const r2 = await api('/api/macro/clean-normal', {});
       toast(r2.message, 'ok');
     }
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// === WINDOWS SANDBOX & LOW-IL ===
+async function loadSandboxStatus() {
+  try {
+    const res = await api('/api/sandbox/status');
+    document.getElementById('sbStatusBox').innerHTML = `
+      <div><b>Windows Sandbox:</b> ${res.available ? '<span style="color:#86efac;">ĐÃ SẴN SÀNG (WindowsSandbox.exe)</span>' : '<span style="color:#fca5a5;">CHƯA BẬT (' + res.featureState + ')</span>'}</div>
+      <div><b>Ảo hóa phần cứng (VT-x/AMD-V):</b> ${res.virtEnabled ? '<span style="color:#86efac;">ĐANG BẬT</span>' : '<span style="color:#fde68a;">Chưa xác nhận hoặc đang tắt trong BIOS</span>'}</div>
+      <div><b>Chế độ mặc định WebShield:</b> <code>Networking=Disable</code> • <code>ReadOnly=true</code> • <code>ProtectedClient=Enable</code></div>
+    `;
+    document.getElementById('btnEnableSb').style.display = res.available ? 'none' : 'inline-block';
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function enableWindowsSandbox() {
+  if (!confirm('Bật tính năng Windows Sandbox (Containers-DisposableClientVM) qua DISM? Sau khi bật cần khởi động lại máy tính để sử dụng.')) return;
+  try {
+    toast('Đang kích hoạt Windows Sandbox (có thể mất 15–45 giây)...', '');
+    const res = await api('/api/sandbox/enable', {});
+    toast(res.message, 'ok');
+    loadSandboxStatus();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function launchSandbox(exportOnly) {
+  const path = document.getElementById('inpSandboxTarget').value.trim();
+  if (!path) return toast('Vui lòng chọn 1 tệp hoặc 1 thư mục để gắn Chỉ đọc vào Sandbox!', 'err');
+  const networking = document.getElementById('chkSbNet').checked;
+  const clipboard = document.getElementById('chkSbClip').checked;
+  const memoryMB = parseInt(document.getElementById('selSbRam').value, 10) || 2048;
+  try {
+    toast(exportOnly ? 'Đang xuất tệp SafeBox_WebShield.wsb ra Desktop...' : 'Đang sinh cấu hình .wsb và khởi chạy Windows Sandbox...', '');
+    const res = await api('/api/sandbox/launch', { path, networking, clipboard, memoryMB, exportOnly });
+    toast(res.message, 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function runLowIntegrity() {
+  const path = document.getElementById('inpLowIlTarget').value.trim();
+  if (!path) return toast('Vui lòng chọn tệp cần chạy ở mức quyền thấp!', 'err');
+  try {
+    const res = await api('/api/sandbox/run-lowil', { path });
+    toast(res.message, 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -1269,14 +1975,14 @@ async function loadAgentStatus() {
     const res = await api('/api/agent/status');
     const bd = document.getElementById('bdAgent');
     if (res.running) {
-      bd.textContent = 'Khiên 24/7: ĐANG BẬT (PID ' + res.pid + ')';
+      bd.textContent = 'Khiên v9.0: ĐANG BẬT (PID ' + res.pid + ')';
       bd.className = 'badge ok';
     } else {
-      bd.textContent = 'Khiên 24/7: ĐANG TẮT';
+      bd.textContent = 'Khiên v9.0: ĐANG TẮT';
       bd.className = 'badge off';
     }
     document.getElementById('agentInfo').innerHTML = `
-      <div><b>Trạng thái tiến trình:</b> ${res.running ? '<span style="color:#86efac;">ĐANG CHẠY (PID ' + res.pid + ' | RAM ~' + res.ramMB + ' MB)</span>' : '<span style="color:#fca5a5;">Không chạy</span>'}</div>
+      <div><b>Trạng thái tiến trình:</b> ${res.running ? '<span style="color:#86efac;">ĐANG CHẠY (PID ' + res.pid + ' | RAM ~' + res.ramMB + ' MB | Process DACL: BẬT)</span>' : '<span style="color:#fca5a5;">Không chạy</span>'}</div>
       <div><b>File biên dịch nội bộ:</b> <code>${res.exePath}</code> (${res.installed ? 'Đã biên dịch' : 'Chưa biên dịch'})</div>
       <div><b>Trình biên dịch csc.exe:</b> <code>${res.cscPath || 'Không tìm thấy'}</code></div>
       <div><b>Tự khởi động cùng Windows (Task Scheduler):</b> ${res.autoStart ? '<span style="color:#86efac;">BẬT (Không hỏi UAC)</span>' : '<span style="color:#fde68a;">TẮT</span>'}</div>
@@ -1286,7 +1992,7 @@ async function loadAgentStatus() {
 
 async function agentAction(action) {
   try {
-    toast('Đang thực thi yêu cầu Khiên 24/7...', '');
+    toast('Đang thực thi yêu cầu Khiên 24/7 v9.0...', '');
     const res = await api('/api/agent/action', { action });
     toast(res.message, 'ok');
     loadAgentStatus();
@@ -1362,7 +2068,7 @@ async function clearLogs() {
 async function shutdownUI() {
   try {
     await api('/api/shutdown', {});
-    toast('Đã tắt máy chủ Web UI cục bộ (Khiên 24/7 và Hẹn giờ tự khóa vẫn hoạt động bình thường).', 'ok');
+    toast('Đã tắt máy chủ Web UI cục bộ (Khiên 24/7 v9.0 và Hẹn giờ tự khóa vẫn hoạt động bình thường).', 'ok');
     setTimeout(() => window.close(), 800);
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -1381,6 +2087,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 $BaseDir    = Join-Path $env:ProgramData 'AntiRansomwareShield'
 $TempFile   = Join-Path $BaseDir 'temp_unfreeze.txt'
 $VaultFile  = Join-Path $BaseDir 'vaults.txt'
+$AuthFlag   = Join-Path $BaseDir 'auth_unlock.flag'
 $LogFile    = Join-Path $BaseDir 'incident.log'
 $TaskName   = 'AntiRansomwareWebShield_AutoRelock'
 
@@ -1396,7 +2103,8 @@ if ($lines.Count -lt 2) {
     exit
 }
 
-# Đọc danh sách vault hiện tại để đồng bộ lại trạng thái sau khi khóa
+Set-Content -Path $AuthFlag -Value ([DateTime]::UtcNow.AddSeconds(30).Ticks.ToString()) -Encoding UTF8
+
 $vaultMap = @{}
 if (Test-Path $VaultFile) {
     foreach ($vl in (Get-Content -Path $VaultFile -Encoding UTF8)) {
@@ -1446,12 +2154,20 @@ Add-Content -Path $LogFile -Value ("[" + $ts + "] [AUTO-RELOCK] Hết hạn Mở
 '@
 
 # ==============================================================================
-# 4. CÁC HÀM LÕI: LOG, CLEAN VAULT, TEMP UNFREEZE 15P, OPENXML VBA CLEANER
+# 4. CÁC HÀM LÕI: LOG, AUTH FLAG, CLEAN VAULT, TEMP UNFREEZE, MACRO, SANDBOX
 # ==============================================================================
 function Write-ShieldLog {
     param([string]$Message)
     $ts = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
     Add-Content -Path $Global:LogFile -Value ("[" + $ts + "] [WEB-UI] " + $Message) -Encoding UTF8
+}
+
+function Grant-AclAuthWindow {
+    param([int]$Seconds = 25)
+    try {
+        $exp = [DateTime]::UtcNow.AddSeconds($Seconds).Ticks.ToString()
+        Set-Content -Path $Global:AuthFlagFile -Value $exp -Encoding UTF8
+    } catch {}
 }
 
 function Normalize-FolderPath {
@@ -1567,6 +2283,7 @@ function Lock-VaultFolder {
         $killed = Stop-ProcessesAndExplorerInFolder $clean
     }
 
+    Grant-AclAuthWindow 25
     & icacls.exe $clean /remove:d '*S-1-1-0' /Q 2>&1 | Out-Null
     & icacls.exe $clean /remove:d 'Everyone' /Q 2>&1 | Out-Null
 
@@ -1588,6 +2305,7 @@ function Unlock-VaultFolder {
         throw ('Không tìm thấy thư mục: ' + $clean)
     }
 
+    Grant-AclAuthWindow 25
     & icacls.exe $clean /remove:d '*S-1-1-0' /Q 2>&1 | Out-Null
     & icacls.exe $clean /remove:d 'Everyone' /Q 2>&1 | Out-Null
 
@@ -1656,7 +2374,7 @@ function Remove-VaultEntry {
 }
 
 # ==============================================================================
-# 4B. MỞ BĂNG TẠM THỜI 15 PHÚT (BỀN VỮNG QUA TASK SCHEDULER & AGENT 24/7)
+# 4B. MỞ BĂNG TẠM THỜI 15 PHÚT
 # ==============================================================================
 function Start-TemporaryUnfreeze {
     param([int]$Minutes = 15)
@@ -1675,7 +2393,6 @@ function Start-TemporaryUnfreeze {
         throw 'Hiện chưa có thư mục Kho Vault nào đang ở trạng thái đóng băng để mở tạm!'
     }
 
-    # Ghi script AutoRelock.ps1 độc lập để Task Scheduler hoặc Agent 24/7 tự chạy khi hết giờ
     Set-Content -Path $Global:AutoRelockScript -Value $Global:AutoRelockBody -Encoding UTF8
 
     $expireUtc = [DateTime]::UtcNow.AddMinutes($Minutes)
@@ -1687,7 +2404,6 @@ function Start-TemporaryUnfreeze {
     }
     Set-Content -Path $Global:TempUnfreezeFile -Value $tempLines -Encoding UTF8
 
-    # Đăng ký tác vụ hẹn giờ 1 lần trên Windows Task Scheduler (kể cả tắt trình duyệt vẫn tự khóa!)
     try {
         & schtasks.exe /Delete /TN $Global:RelockTaskName /F 2>&1 | Out-Null
         $stTime = $expireLocal.ToString('HH:mm')
@@ -1752,7 +2468,7 @@ function Get-TempUnfreezeStatus {
 }
 
 # ==============================================================================
-# 4C. LÕI DỌN SẠCH MACRO VBA CHUẨN OPENXML (.NET ZIP/XML — KHÔNG CẦN MỞ OFFICE)
+# 4C. LÕI DỌN SẠCH MACRO VBA CHUẨN OPENXML
 # ==============================================================================
 function Test-OpenXmlHasVba {
     param([string]$FilePath)
@@ -1844,7 +2560,6 @@ function Strip-MacroFromOfficeFile {
 
     $zip = [System.IO.Compression.ZipFile]::Open($tempWork, [System.IO.Compression.ZipArchiveMode]::Update)
     try {
-        # 1. Xóa toàn bộ thành phần nhị phân & XML của VBA
         $toDelete = @()
         foreach ($entry in $zip.Entries) {
             $low = $entry.FullName.ToLowerInvariant()
@@ -1854,7 +2569,6 @@ function Strip-MacroFromOfficeFile {
         }
         foreach ($del in $toDelete) { $del.Delete() }
 
-        # 2. Cập nhật [Content_Types].xml
         $ctEntry = $zip.GetEntry('[Content_Types].xml')
         if ($ctEntry) {
             $sr = New-Object System.IO.StreamReader($ctEntry.Open(), [System.Text.Encoding]::UTF8)
@@ -1896,7 +2610,6 @@ function Strip-MacroFromOfficeFile {
             $sw.Close()
         }
 
-        # 3. Xóa các Relationship trỏ tới vbaProject trong mọi tệp .rels chính
         $relsCandidates = @('word/_rels/document.xml.rels', 'xl/_rels/workbook.xml.rels', 'ppt/_rels/presentation.xml.rels')
         foreach ($relPath in $relsCandidates) {
             $relEntry = $zip.GetEntry($relPath)
@@ -1952,7 +2665,122 @@ function Strip-MacroFromOfficeFile {
 }
 
 # ==============================================================================
-# 4D. C# AGENT 24/7, HARDENING, RESCUE & FILE/FOLDER PICKERS
+# 4D. WINDOWS SANDBOX 1-CLICK (.WSB ĐỘNG) & CHẠY HẠ QUYỀN LOW INTEGRITY
+# ==============================================================================
+function Get-WindowsSandboxStatus {
+    $sbExe = Join-Path $env:WINDIR 'System32\WindowsSandbox.exe'
+    $avail = (Test-Path -LiteralPath $sbExe)
+    $state = 'Disabled'
+    if ($avail) { $state = 'Enabled' }
+    else {
+        try {
+            $feat = Get-WindowsOptionalFeature -Online -FeatureName 'Containers-DisposableClientVM' -ErrorAction SilentlyContinue
+            if ($feat) { $state = [string]$feat.State }
+        } catch {}
+    }
+
+    $virt = $false
+    try {
+        $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cpu -and $cpu.VirtualizationFirmwareEnabled) { $virt = $true }
+    } catch {}
+
+    return @{
+        ok           = $true
+        available    = $avail
+        featureState = $state
+        virtEnabled  = $virt
+    }
+}
+
+function Enable-WindowsSandboxFeature {
+    $out = & dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart 2>&1
+    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) {
+        throw ('Không thể bật Windows Sandbox (DISM code ' + $LASTEXITCODE + '). Hãy kiểm tra bản Windows hỗ trợ Sandbox và ảo hóa BIOS VT-x/AMD-V. Chi tiết: ' + ($out -join ' '))
+    }
+    Write-ShieldLog 'Đã bật tính năng Windows Sandbox (Containers-DisposableClientVM). Cần khởi động lại máy.'
+    return 'Đã kích hoạt tính năng Windows Sandbox! Hãy khởi động lại Windows để bắt đầu sử dụng.'
+}
+
+function Invoke-SandboxLaunch {
+    param(
+        [string]$TargetPath,
+        [bool]$AllowNet = $false,
+        [bool]$AllowClip = $false,
+        [int]$MemoryMB = 2048,
+        [bool]$ExportOnly = $false
+    )
+    $cleanTarget = $TargetPath.Trim().Trim('"')
+    if (-not (Test-Path -LiteralPath $cleanTarget)) {
+        throw ('Không tìm thấy tệp hoặc thư mục: ' + $cleanTarget)
+    }
+    if ($MemoryMB -lt 1024) { $MemoryMB = 2048 }
+    if ($MemoryMB -gt 8192) { $MemoryMB = 4096 }
+
+    $item = Get-Item -LiteralPath $cleanTarget
+    $hostFolderToMount = $cleanTarget
+    $sandboxSubName = 'Sandbox_Test'
+
+    if (-not $item.PSIsContainer) {
+        if (Test-Path -LiteralPath $Global:SandboxStageDir) {
+            Remove-Item -LiteralPath $Global:SandboxStageDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        New-Item -ItemType Directory -Path $Global:SandboxStageDir -Force | Out-Null
+        Copy-Item -LiteralPath $cleanTarget -Destination (Join-Path $Global:SandboxStageDir $item.Name) -Force
+        $hostFolderToMount = $Global:SandboxStageDir
+        $sandboxSubName = 'Sandbox_File'
+    } else {
+        $hostFolderToMount = $cleanTarget.TrimEnd('\')
+        $leaf = Split-Path -Path $hostFolderToMount -Leaf
+        if ($leaf) { $sandboxSubName = ($leaf -replace '[^a-zA-Z0-9_\-]', '_') }
+    }
+
+    $netStr  = if ($AllowNet)  { 'Enable' } else { 'Disable' }
+    $clipStr = if ($AllowClip) { 'Enable' } else { 'Disable' }
+    $escHost = [System.Security.SecurityElement]::Escape($hostFolderToMount)
+    $escSb   = [System.Security.SecurityElement]::Escape('C:\Users\WDAGUtilityAccount\Desktop\' + $sandboxSubName)
+
+    $wsbXml = @"
+<Configuration>
+  <VGpu>Disable</VGpu>
+  <Networking>$netStr</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>$escHost</HostFolder>
+      <SandboxFolder>$escSb</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <AudioInput>Disable</AudioInput>
+  <VideoInput>Disable</VideoInput>
+  <ProtectedClient>Enable</ProtectedClient>
+  <PrinterRedirection>Disable</PrinterRedirection>
+  <ClipboardRedirection>$clipStr</ClipboardRedirection>
+  <MemoryInMB>$MemoryMB</MemoryInMB>
+</Configuration>
+"@
+
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    if ($ExportOnly) {
+        $deskPath = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SafeBox_WebShield.wsb'
+        [System.IO.File]::WriteAllText($deskPath, $wsbXml, $utf8NoBom)
+        Write-ShieldLog ('Đã xuất cấu hình Sandbox ra Desktop: ' + $deskPath)
+        return ('Đã xuất tệp cấu hình an toàn ra Desktop: ' + $deskPath)
+    }
+
+    $sbExe = Join-Path $env:WINDIR 'System32\WindowsSandbox.exe'
+    if (-not (Test-Path -LiteralPath $sbExe)) {
+        throw 'Windows Sandbox chưa được bật trên máy này! Hãy bấm nút "Bật Tính Năng Windows Sandbox" rồi khởi động lại máy, hoặc dùng chế độ Chạy Hạ Quyền (Low-IL) ở bên dưới.'
+    }
+
+    [System.IO.File]::WriteAllText($Global:DynamicWsbFile, $wsbXml, $utf8NoBom)
+    Start-Process -FilePath $Global:DynamicWsbFile
+    Write-ShieldLog ('Khởi chạy Windows Sandbox ReadOnly | Mục tiêu: ' + $cleanTarget + ' | Net=' + $netStr + ' | RAM=' + $MemoryMB + 'MB')
+    return ('Đã khởi chạy Windows Sandbox (ReadOnly, Net=' + $netStr + ', RAM=' + $MemoryMB + 'MB) gắn dữ liệu vào Desktop\' + $sandboxSubName + '!')
+}
+
+# ==============================================================================
+# 4E. C# AGENT 24/7 v9.0, HARDENING, RESCUE & FILE/FOLDER PICKERS
 # ==============================================================================
 function Find-CscCompiler {
     $candidates = @(
@@ -1963,6 +2791,19 @@ function Find-CscCompiler {
         if (Test-Path $c) { return $c }
     }
     return ''
+}
+
+function Stop-ShieldAgentGracefully {
+    $proc = Get-Process -Name 'ShieldGuard247' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($proc) {
+        try { Set-Content -Path $Global:StopAgentFlag -Value 'STOP' -Encoding UTF8 } catch {}
+        for ($i = 0; $i -lt 15; $i++) {
+            Start-Sleep -Milliseconds 200
+            if (-not (Get-Process -Name 'ShieldGuard247' -ErrorAction SilentlyContinue)) { break }
+        }
+        Get-Process -Name 'ShieldGuard247' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $Global:StopAgentFlag -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Get-AgentStatus {
@@ -1998,29 +2839,29 @@ function Invoke-AgentAction {
         $csc = Find-CscCompiler
         if (-not $csc) { throw 'Không tìm thấy trình biên dịch csc.exe (.NET Framework 4.x) trên Windows!' }
 
-        Get-Process -Name 'ShieldGuard247' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Stop-ShieldAgentGracefully
         Start-Sleep -Milliseconds 300
 
         Set-Content -Path $Global:AgentCs -Value $Global:CSharpAgentSource -Encoding UTF8
         $compileArgs = @(
             '/nologo', '/target:winexe', '/optimize+', '/platform:anycpu',
-            '/r:System.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+            '/r:System.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Management.dll',
             ('/out:' + $Global:AgentExe),
             $Global:AgentCs
         )
         $out = & $csc @compileArgs 2>&1
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Global:AgentExe)) {
-            throw ('Biên dịch C# thất bại: ' + ($out -join ' '))
+            throw ('Biên dịch C# v9.0 thất bại: ' + ($out -join ' '))
         }
 
         Start-Process -FilePath $Global:AgentExe -WorkingDirectory $Global:BaseDir
-        Start-Sleep -Milliseconds 500
-        Write-ShieldLog 'Đã tự biên dịch bằng csc.exe và khởi chạy Khiên 24/7 v8.1 thành công.'
-        return 'Đã biên dịch sạch bằng csc.exe và bật Khiên 24/7 dưới Khay Hệ Thống!'
+        Start-Sleep -Milliseconds 600
+        Write-ShieldLog 'Đã biên dịch bằng csc.exe và khởi chạy Khiên 24/7 v9.0 thành công.'
+        return 'Đã biên dịch sạch bằng csc.exe và bật Khiên 24/7 v9.0 dưới Khay Hệ Thống!'
     }
     elseif ($Action -eq 'stop') {
-        Get-Process -Name 'ShieldGuard247' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-        Write-ShieldLog 'Đã tắt tiến trình Khiên 24/7.'
+        Stop-ShieldAgentGracefully
+        Write-ShieldLog 'Đã tắt tiến trình Khiên 24/7 v9.0.'
         return 'Đã tắt Khiên 24/7 tạm thời.'
     }
     elseif ($Action -eq 'toggle_autostart') {
@@ -2030,14 +2871,14 @@ function Invoke-AgentAction {
             Write-ShieldLog 'Đã gỡ tự khởi động Khiên 24/7 khỏi Task Scheduler.'
             return 'Đã TẮT tự khởi động Khiên 24/7 cùng Windows.'
         } else {
-            if (-not (Test-Path $Global:AgentExe)) { throw 'Hãy bấm "Biên Dịch & Bật Khiên 24/7" trước khi bật tự khởi động!' }
+            if (-not (Test-Path $Global:AgentExe)) { throw 'Hãy bấm "Biên Dịch & Bật Khiên v9.0" trước khi bật tự khởi động!' }
             & schtasks.exe /Create /TN $Global:TaskName /TR ('"' + $Global:AgentExe + '"') /SC ONLOGON /RL HIGHEST /F 2>&1 | Out-Null
-            Write-ShieldLog 'Đã bật tự khởi động Khiên 24/7 qua Task Scheduler (không hỏi UAC).'
-            return 'Đã BẬT tự khởi động Khiên 24/7 cùng Windows (Quyền Admin, không hỏi UAC).'
+            Write-ShieldLog 'Đã bật tự khởi động Khiên 24/7 v9.0 qua Task Scheduler (không hỏi UAC).'
+            return 'Đã BẬT tự khởi động Khiên 24/7 v9.0 cùng Windows (Quyền Admin, không hỏi UAC).'
         }
     }
     elseif ($Action -eq 'uninstall') {
-        Get-Process -Name 'ShieldGuard247' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Stop-ShieldAgentGracefully
         & schtasks.exe /Delete /TN $Global:TaskName /F 2>&1 | Out-Null
         Start-Sleep -Milliseconds 300
         Remove-Item -LiteralPath $Global:AgentExe -Force -ErrorAction SilentlyContinue
@@ -2126,6 +2967,7 @@ function Set-HardeningFeature {
 }
 
 function Invoke-SystemRescueAll {
+    Grant-AclAuthWindow 45
     Remove-Item -LiteralPath $Global:TempUnfreezeFile -Force -ErrorAction SilentlyContinue
     & schtasks.exe /Delete /TN $Global:RelockTaskName /F 2>&1 | Out-Null
 
@@ -2177,11 +3019,14 @@ function Show-FolderPickerSTA {
 }
 
 function Show-FilePickerSTA {
+    param([string]$Title = 'Chọn tệp', [string]$Filter = 'All Files (*.*)|*.*')
     $script:PickedFile = ''
+    $script:DlgTitle = $Title
+    $script:DlgFilter = $Filter
     $t = New-Object System.Threading.Thread([System.Threading.ThreadStart]{
         $dlg = New-Object System.Windows.Forms.OpenFileDialog
-        $dlg.Title = 'Chọn tệp Office chứa Macro (.docm, .xlsm, .pptm)'
-        $dlg.Filter = 'Office Macro Files (*.docm;*.xlsm;*.pptm)|*.docm;*.xlsm;*.pptm|All Files (*.*)|*.*'
+        $dlg.Title = $script:DlgTitle
+        $dlg.Filter = $script:DlgFilter
         $owner = New-Object System.Windows.Forms.Form
         $owner.TopMost = $true
         $owner.StartPosition = 'CenterScreen'
@@ -2198,7 +3043,7 @@ function Show-FilePickerSTA {
 }
 
 # ==============================================================================
-# 5. KHỞI CHẠY MÁY CHỦ HTTP CỤC BỘ (127.0.0.1 + PORT NGẪU NHIÊN + ANTI-CSRF TOKEN)
+# 5. KHỞI CHẠY MÁY CHỦ HTTP CỤC BỘ (127.0.0.1 + PORT NGẪU NHIÊN + ORIGIN/CSRF GUARD)
 # ==============================================================================
 $tcp = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
 $tcp.Start()
@@ -2214,11 +3059,11 @@ $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add($prefix)
 $listener.Start()
 
-Write-Host '================================================================' -ForegroundColor Cyan
-Write-Host '  ANTI-RANSOMWARE WEBSHIELD v8.1 (1-CLICK LOCALHOST ENGINE)' -ForegroundColor Cyan
-Write-Host '================================================================' -ForegroundColor Cyan
+Write-Host '=====================================================================' -ForegroundColor Cyan
+Write-Host '  ANTI-RANSOMWARE WEBSHIELD v9.0 (AI-DEFENSE & SANDBOX ENGINE)' -ForegroundColor Cyan
+Write-Host '=====================================================================' -ForegroundColor Cyan
 Write-Host ('  Web Dashboard : ' + $prefix) -ForegroundColor Green
-Write-Host '  Tính năng     : Clean Vault + Mở tạm 15p + Dọn VBA + Khiên C# 24/7' -ForegroundColor Gray
+Write-Host '  Lớp bảo vệ    : Vault + VBA + Windows Sandbox/Low-IL + C# RCE Guard' -ForegroundColor Gray
 Write-Host '  Đóng Web UI bằng nút trên giao diện hoặc nhấn Ctrl+C.' -ForegroundColor Gray
 Write-Host ''
 
@@ -2228,6 +3073,8 @@ function Send-Json {
     param($Response, $Obj, [int]$StatusCode = 200)
     $Response.StatusCode = $StatusCode
     $Response.ContentType = 'application/json; charset=utf-8'
+    $Response.Headers.Add('Cache-Control', 'no-store')
+    $Response.Headers.Add('X-Content-Type-Options', 'nosniff')
     $json = $Obj | ConvertTo-Json -Depth 6 -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
     $Response.ContentLength64 = $bytes.Length
@@ -2245,8 +3092,14 @@ try {
 
         try {
             $hostHdr = $req.UserHostName
-            if ($hostHdr -and ($hostHdr -notmatch '^(127\.0\.0\.1|localhost)(:\d+)?$')) {
+            if ($hostHdr -and ($hostHdr -notmatch ('^(127\.0\.0\.1|localhost):' + $port + '$'))) {
                 Send-Json $res @{ ok = $false; error = 'Forbidden Host' } 403
+                continue
+            }
+
+            $originHdr = $req.Headers['Origin']
+            if ($originHdr -and ($originHdr -notmatch ('^http://(127\.0\.0\.1|localhost):' + $port + '$'))) {
+                Send-Json $res @{ ok = $false; error = 'Forbidden Cross-Origin Request' } 403
                 continue
             }
 
@@ -2255,6 +3108,7 @@ try {
                 $bytes = [System.Text.Encoding]::UTF8.GetBytes($html)
                 $res.StatusCode = 200
                 $res.ContentType = 'text/html; charset=utf-8'
+                $res.Headers.Add('Cache-Control', 'no-store')
                 $res.ContentLength64 = $bytes.Length
                 $res.OutputStream.Write($bytes, 0, $bytes.Length)
                 $res.Close()
@@ -2280,7 +3134,11 @@ try {
                     Send-Json $res @{ ok = $true; path = $picked }
                 }
                 '/api/browse-file' {
-                    $picked = Show-FilePickerSTA
+                    $picked = Show-FilePickerSTA -Title 'Chọn tệp Office chứa Macro (.docm, .xlsm, .pptm)' -Filter 'Office Macro Files (*.docm;*.xlsm;*.pptm)|*.docm;*.xlsm;*.pptm|All Files (*.*)|*.*'
+                    Send-Json $res @{ ok = $true; path = $picked }
+                }
+                '/api/browse-anyfile' {
+                    $picked = Show-FilePickerSTA -Title 'Chọn tệp cần chạy cách ly / hạ quyền' -Filter 'All Files (*.*)|*.*|Executables & Scripts (*.exe;*.bat;*.cmd;*.ps1;*.py)|*.exe;*.bat;*.cmd;*.ps1;*.py'
                     Send-Json $res @{ ok = $true; path = $picked }
                 }
                 '/api/vault/list' {
@@ -2367,6 +3225,28 @@ try {
                     }
                     Strip-MacroFromOfficeFile -SourceFile $np -QuarantineOriginal $false -InPlaceTemplate $true | Out-Null
                     Send-Json $res @{ ok = $true; message = 'Đã sao lưu và dọn sạch vbaProject.bin trong Normal.dotm!' }
+                }
+                '/api/sandbox/status' {
+                    Send-Json $res (Get-WindowsSandboxStatus)
+                }
+                '/api/sandbox/enable' {
+                    $msg = Enable-WindowsSandboxFeature
+                    Send-Json $res @{ ok = $true; message = $msg }
+                }
+                '/api/sandbox/launch' {
+                    $net = $false; $clip = $false; $ram = 2048; $exp = $false
+                    if ($bodyObj -and $null -ne $bodyObj.networking) { $net = [bool]$bodyObj.networking }
+                    if ($bodyObj -and $null -ne $bodyObj.clipboard)  { $clip = [bool]$bodyObj.clipboard }
+                    if ($bodyObj -and $bodyObj.memoryMB)             { $ram = [int]$bodyObj.memoryMB }
+                    if ($bodyObj -and $null -ne $bodyObj.exportOnly) { $exp = [bool]$bodyObj.exportOnly }
+                    $msg = Invoke-SandboxLaunch -TargetPath $bodyObj.path -AllowNet $net -AllowClip $clip -MemoryMB $ram -ExportOnly $exp
+                    Send-Json $res @{ ok = $true; message = $msg }
+                }
+                '/api/sandbox/run-lowil' {
+                    $cleanP = $bodyObj.path.Trim().Trim('"')
+                    $newPid = [ShieldLowILHelper]::LaunchLowIntegrity($cleanP)
+                    Write-ShieldLog ('Chạy Hạ Quyền (Low-IL) thành công: ' + $cleanP + ' (PID: ' + $newPid + ')')
+                    Send-Json $res @{ ok = $true; message = ('Đã khởi chạy tệp ở mức quyền thấp Low-IL (PID: ' + $newPid + ') — Không có quyền Admin!') }
                 }
                 '/api/agent/status' {
                     Send-Json $res (Get-AgentStatus)
